@@ -22,8 +22,16 @@ export default function App() {
   const [perfilActivo, setPerfilActivo] = useState(null)
   const [vista, setVista] = useState('clientes') // 'clientes' | 'resumen' | 'estadisticas' | 'etiquetas'
   const [clienteAbiertoId, setClienteAbiertoId] = useState(null)
+  const [aviso, setAviso] = useState('')
 
   const inactividadTimer = useRef(null)
+  const avisoTimer = useRef(null)
+
+  function mostrarAviso(texto) {
+    setAviso(texto)
+    clearTimeout(avisoTimer.current)
+    avisoTimer.current = setTimeout(() => setAviso(''), 4000)
+  }
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (user) => setAuthUser(user))
@@ -129,6 +137,12 @@ export default function App() {
         </nav>
       )}
 
+      {aviso && (
+        <div className="aviso-exito" role="status" aria-live="polite">
+          <span>{aviso}</span>
+        </div>
+      )}
+
       <main className="app-main">
         {clienteAbierto ? (
           <ClientDetail
@@ -138,6 +152,7 @@ export default function App() {
             perfilActivo={perfilActivo}
             perfiles={perfiles}
             onVolver={() => setClienteAbiertoId(null)}
+            onAviso={mostrarAviso}
           />
         ) : vista === 'clientes' ? (
           <ClientList
@@ -146,6 +161,7 @@ export default function App() {
             perfilActivo={perfilActivo}
             perfiles={perfiles}
             onAbrirCliente={(id) => setClienteAbiertoId(id)}
+            onAviso={mostrarAviso}
           />
         ) : vista === 'resumen' ? (
           <DailySummary
