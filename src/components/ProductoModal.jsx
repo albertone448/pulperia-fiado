@@ -14,17 +14,19 @@ export default function ProductoModal({ productoId, producto, nombrePerfil, onCe
   const [codigos, setCodigos] = useState(producto ? codigosDe(producto).join(', ') : '')
   const [error, setError] = useState('')
   const [confirmandoBorrado, setConfirmandoBorrado] = useState(false)
+  const [guardando, setGuardando] = useState(false)
 
-  function handleSubmit(e) {
+  async function handleSubmit(e) {
     e.preventDefault()
+    if (guardando) return
     const publicoLimpio = limpiarNombre(nombrePublico)
     const precioNum = Math.round(Number(precio))
     if (publicoLimpio.length < 2) {
-      setError('Poné un nombre válido')
+      setError('Escribí un nombre de al menos 2 letras para el público.')
       return
     }
     if (!(precioNum > 0)) {
-      setError('El precio tiene que ser mayor a cero')
+      setError('Escribí un precio mayor a cero, por ejemplo 1200.')
       return
     }
     // El nombre del sistema solo se edita en productos creados a mano; en los
@@ -37,73 +39,93 @@ export default function ProductoModal({ productoId, producto, nombrePerfil, onCe
       codigos: parsearCodigos(codigos),
     }
     const ahora = Date.now()
-
-    if (esNuevo) {
-      push(ref(db, 'productos'), {
-        ...datos,
-        idSistema: null,
-        pendiente: true,
-        impresoAlgunaVez: false,
-        creado: ahora,
-        actualizadoPor: nombrePerfil,
-      })
-    } else {
-      const cambioPrecio = precioNum !== producto.precio
-      update(ref(db, `productos/${productoId}`), {
-        ...datos,
-        actualizadoPor: nombrePerfil,
-        ...(cambioPrecio && { precioActualizadoEn: ahora }),
-        // Si la etiqueta ya estuvo en el estante, con el precio nuevo hay que reimprimirla.
-        ...(cambioPrecio && producto.impresoAlgunaVez && { pendiente: true }),
-      })
+    setError('')
+    setGuardando(true)
+    try {
+      if (esNuevo) {
+        await push(ref(db, 'productos'), {
+          ...datos,
+          idSistema: null,
+          pendiente: true,
+          impresoAlgunaVez: false,
+          creado: ahora,
+          actualizadoPor: nombrePerfil,
+        })
+      } else {
+        const cambioPrecio = precioNum !== producto.precio
+        await update(ref(db, `productos/${productoId}`), {
+          ...datos,
+          actualizadoPor: nombrePerfil,
+          ...(cambioPrecio && { precioActualizadoEn: ahora }),
+          // Si la etiqueta ya estuvo en el estante, con el precio nuevo hay que reimprimirla.
+          ...(cambioPrecio && producto.impresoAlgunaVez && { pendiente: true }),
+        })
+      }
+      onCerrar()
+    } catch {
+      setError('No se pudo guardar el producto. Revisá la conexión e intentá de nuevo.')
+      setGuardando(false)
     }
-    onCerrar()
   }
 
-  function handleEliminar() {
-    remove(ref(db, `productos/${productoId}`))
-    onCerrar()
+  async function handleEliminar() {
+    if (guardando) return
+    setGuardando(true)
+    try {
+      await remove(ref(db, `productos/${productoId}`))
+      onCerrar()
+    } catch {
+      setError('No se pudo eliminar el producto. Revisá la conexión e intentá de nuevo.')
+      setGuardando(false)
+    }
   }
 
   return (
-    <div className="modal-fondo" onClick={onCerrar}>
+    <div className="modal-fondo" onClick={guardando ? undefined : onCerrar}>
       <form className="modal-tarjeta" onClick={(e) => e.stopPropagation()} onSubmit={handleSubmit}>
         <h2 className="modal-titulo">{esNuevo ? 'Nuevo producto' : 'Editar producto'}</h2>
 
-        <label className="campo-label">Nombre para el público (el que se imprime)</label>
+        <label className="campo-label" htmlFor="prod-nombre-pub">Nombre para el público (el que se imprime)</label>
         <input
+          id="prod-nombre-pub"
           className="campo-input"
           value={nombrePublico}
           onChange={(e) => setNombrePublico(e.target.value)}
+          disabled={guardando}
           autoFocus
         />
 
-        <label className="campo-label">Nombre en el sistema (como en la factura)</label>
+        <label className="campo-label" htmlFor="prod-nombre-sis">Nombre en el sistema (como en la factura)</label>
         <input
+          id="prod-nombre-sis"
           className="campo-input"
           value={nombre}
           onChange={(e) => setNombre(e.target.value)}
-          disabled={vieneDelSistema}
+          disabled={vieneDelSistema || guardando}
           placeholder={vieneDelSistema ? '' : 'Opcional, si no se usa el mismo'}
         />
 
-        <label className="campo-label">Precio de venta (₡)</label>
+        <label className="campo-label" htmlFor="prod-precio">Precio de venta (₡)</label>
         <input
+          id="prod-precio"
           className="campo-input campo-monto"
           type="number"
           inputMode="numeric"
           min="1"
           value={precio}
           onChange={(e) => setPrecio(e.target.value)}
+          disabled={guardando}
         />
 
-        <label className="campo-label">Códigos de barras (opcional)</label>
+        <label className="campo-label" htmlFor="prod-codigos">Códigos de barras (opcional)</label>
         <input
+          id="prod-codigos"
           className="campo-input"
           inputMode="numeric"
           value={codigos}
           onChange={(e) => setCodigos(e.target.value)}
           placeholder="Separados por coma si son varios"
+          disabled={guardando}
         />
 
         {vieneDelSistema && (
@@ -113,19 +135,20 @@ export default function ProductoModal({ productoId, producto, nombrePerfil, onCe
           </p>
         )}
 
-        {error && <p className="mensaje-error">{error}</p>}
+        {error && <p className="mensaje-error" role="alert">{error}</p>}
 
         {confirmandoBorrado ? (
           <div className="confirmacion-borrado">
             <p>
-              ¿Eliminar {nombrePublicoDe(producto)} ({formatColones(producto.precio)})?
+              <strong>¿Eliminar {nombrePublicoDe(producto)} ({formatColones(producto.precio)})?</strong>
             </p>
+            <p>Este producto se borrará de la lista de etiquetas. Esta acción no se puede deshacer.</p>
             <div className="modal-acciones">
-              <button className="btn-secundario" type="button" onClick={() => setConfirmandoBorrado(false)}>
-                No
+              <button className="btn-secundario" type="button" onClick={() => setConfirmandoBorrado(false)} disabled={guardando}>
+                No, conservar
               </button>
-              <button className="btn-peligro" type="button" onClick={handleEliminar}>
-                Sí, eliminar
+              <button className="btn-peligro" type="button" onClick={handleEliminar} disabled={guardando}>
+                {guardando ? 'Eliminando...' : 'Sí, eliminar'}
               </button>
             </div>
           </div>
@@ -133,17 +156,17 @@ export default function ProductoModal({ productoId, producto, nombrePerfil, onCe
           <>
             {!esNuevo && !vieneDelSistema && (
               <div className="modal-acciones-secundarias">
-                <button className="btn-peligro-texto" type="button" onClick={() => setConfirmandoBorrado(true)}>
+                <button className="btn-peligro-texto" type="button" onClick={() => setConfirmandoBorrado(true)} disabled={guardando}>
                   Eliminar producto
                 </button>
               </div>
             )}
             <div className="modal-acciones">
-              <button className="btn-secundario" type="button" onClick={onCerrar}>
+              <button className="btn-secundario" type="button" onClick={onCerrar} disabled={guardando}>
                 Cancelar
               </button>
-              <button className="btn-primario" type="submit">
-                Guardar
+              <button className="btn-primario" type="submit" disabled={guardando}>
+                {guardando ? 'Guardando...' : 'Guardar producto'}
               </button>
             </div>
           </>
