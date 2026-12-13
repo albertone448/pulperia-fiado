@@ -4,10 +4,11 @@ import { db } from '../firebase'
 import { formatColones } from '../utils/dateUtils'
 import { calcularEstadoLimite } from '../utils/deudas'
 
-export default function NewChargeModal({ clienteId, perfilActivo, perfiles, deudaActual, limite, onCerrar }) {
+export default function NewChargeModal({ clienteId, perfilActivo, perfiles, deudaActual, limite, onCerrar, onAviso }) {
   const [monto, setMonto] = useState('')
   const [nota, setNota] = useState('')
   const [error, setError] = useState('')
+  const [guardando, setGuardando] = useState(false)
 
   const montoNum = Number(monto) || 0
   const proyeccion = deudaActual + montoNum
@@ -16,42 +17,54 @@ export default function NewChargeModal({ clienteId, perfilActivo, perfiles, deud
   const mostrarAvisoInformativo = montoNum > 0 && excedeLimite && !bloqueado
   const mostrarBloqueo = montoNum > 0 && bloqueado
 
-  function handleSubmit(e) {
+  async function handleSubmit(e) {
     e.preventDefault()
+    if (guardando) return
     if (!montoNum || montoNum <= 0) {
-      setError('Poné un monto válido')
+      setError('Escribí un monto mayor a cero, por ejemplo 2500.')
       return
     }
     if (bloqueado) {
-      setError('Este monto no se puede guardar, pasa el límite permitido para este cliente.')
+      setError('Este monto no se puede guardar porque pasa el límite permitido para este cliente.')
       return
     }
-    const nuevoRef = push(ref(db, 'transacciones'))
-    update(nuevoRef, {
-      clienteId,
-      tipo: 'cargo',
-      descripcion: nota.trim() || '',
-      monto: Math.round(montoNum),
-      perfilId: perfilActivo,
-      perfilNombre: perfiles[perfilActivo]?.nombre || '',
-      timestamp: Date.now(),
-    })
-    onCerrar()
+    setError('')
+    setGuardando(true)
+    const montoFinal = Math.round(montoNum)
+    try {
+      const nuevoRef = push(ref(db, 'transacciones'))
+      await update(nuevoRef, {
+        clienteId,
+        tipo: 'cargo',
+        descripcion: nota.trim() || '',
+        monto: montoFinal,
+        perfilId: perfilActivo,
+        perfilNombre: perfiles[perfilActivo]?.nombre || '',
+        timestamp: Date.now(),
+      })
+      onAviso?.(`Compra de ${formatColones(montoFinal)} anotada.`)
+      onCerrar()
+    } catch {
+      setError('No se pudo guardar la compra. Revisá la conexión e intentá de nuevo.')
+      setGuardando(false)
+    }
   }
 
   return (
-    <div className="modal-fondo" onClick={onCerrar}>
+    <div className="modal-fondo" onClick={guardando ? undefined : onCerrar}>
       <form className="modal-tarjeta" onClick={(e) => e.stopPropagation()} onSubmit={handleSubmit}>
         <h2 className="modal-titulo">Anotar compra</h2>
 
-        <label className="campo-label">Monto</label>
+        <label className="campo-label" htmlFor="cargo-monto">Monto (₡)</label>
         <input
+          id="cargo-monto"
           className="campo-input campo-monto"
           type="number"
           inputMode="numeric"
           value={monto}
           onChange={(e) => setMonto(e.target.value)}
           placeholder="0"
+          disabled={guardando}
           autoFocus
         />
 
@@ -70,22 +83,24 @@ export default function NewChargeModal({ clienteId, perfilActivo, perfiles, deud
           </p>
         )}
 
-        <label className="campo-label">Nota (opcional)</label>
+        <label className="campo-label" htmlFor="cargo-nota">Nota o detalle (opcional)</label>
         <input
+          id="cargo-nota"
           className="campo-input"
           value={nota}
           onChange={(e) => setNota(e.target.value)}
           placeholder="Ej. pan y leche"
+          disabled={guardando}
         />
 
-        {error && <p className="mensaje-error">{error}</p>}
+        {error && <p className="mensaje-error" role="alert">{error}</p>}
 
         <div className="modal-acciones">
-          <button className="btn-secundario" type="button" onClick={onCerrar}>
+          <button className="btn-secundario" type="button" onClick={onCerrar} disabled={guardando}>
             Cancelar
           </button>
-          <button className="btn-primario" type="submit" disabled={mostrarBloqueo}>
-            Guardar
+          <button className="btn-primario" type="submit" disabled={mostrarBloqueo || guardando}>
+            {guardando ? 'Guardando...' : 'Anotar compra'}
           </button>
         </div>
       </form>
