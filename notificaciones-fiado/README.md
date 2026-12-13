@@ -21,7 +21,9 @@ Cada compra o pago genera un recibo corto (cliente, fecha, monto y saldo pendien
 
 Además, una vez por semana se manda un recordatorio de saldo pendiente a todo cliente que deba algo (sin importar si está suspendido o no), con el mismo formato de recibo, mostrando las últimas 5 transacciones y el saldo total. Si un cliente no debe nada, no recibe nada.
 
-Por defecto se manda los **sábados a las 4:00am** (configurable con `RECORDATORIO_DIA_SEMANA` y `RECORDATORIO_HORA` en el `.env`, ver `.env.example`). El programa no depende de que la computadora esté encendida exactamente a esa hora: revisa "¿ya pasó la hora que toca y todavía no mandé el de esta semana?" apenas arranca, y de ahí en adelante cada hora. Si la compu estuvo apagada justo a las 4am por cualquier motivo, lo manda en cuanto se prenda (aunque sea más tarde ese mismo día), y si nunca se prende ese día, simplemente espera al sábado siguiente sin mandar nada atrasado.
+Por defecto se manda los **sábados a las 4:00am** (configurable con `RECORDATORIO_DIA_SEMANA` y `RECORDATORIO_HORA` en el `.env`, ver `.env.example`). El programa no depende de que la computadora esté encendida exactamente a esa hora: revisa "¿ya pasó la hora que toca y todavía no mandé el de esta semana?" apenas arranca, y de ahí en adelante cada hora. Si la compu estuvo apagada justo a las 4am por cualquier motivo, lo manda en cuanto se prenda y conecte (aunque sea días después), pero siempre es **uno solo**: si pasaron varias semanas apagada, no se mandan los recordatorios atrasados, solo el de la semana que corresponde.
+
+Al conectar, el programa **no manda** avisos de compras o pagos que se hayan anotado mientras estuvo apagado o desconectado: solo avisa de lo que se anote a partir del momento en que conecta.
 
 ## Qué necesitás antes de empezar
 
@@ -47,7 +49,7 @@ Si ya tenías `whatsapp-fiado` corriendo y solo querés agregarle el correo, sal
 node --version
 ```
 
-Si te muestra un número de versión (ej. `v20.x.x`), ya quedó instalado.
+Si te muestra un número de versión (ej. `v24.x.x`), ya quedó instalado. Tiene que ser la 20 o más nueva (la versión LTS cumple).
 
 ### Paso 2: Sacar la clave de cuenta de servicio de Firebase
 
@@ -91,6 +93,8 @@ FIREBASE_CREDENTIALS_PATH=./firebase-credenciales.json
 (El `FIREBASE_DATABASE_URL` es el mismo `databaseURL` que ya usás en el proyecto web, lo encontrás en el `.env` de esa carpeta o en la consola de Firebase).
 
 4. Si vas a usar el correo, completá también las variables de SMTP. Ver la sección **"Configurar el envío de correo"** más abajo. Si no las completás, el programa igual funciona, solo que no manda correos (como si ningún cliente tuviera esa casilla activada).
+
+5. Opcional: si agregás `NUMERO_AVISO_INICIO=88881234` (con el número del dueño, 8 dígitos), cada vez que el programa arranca y conecta a WhatsApp te manda un mensaje corto a ese número ("se conectó correctamente"). Sirve para confirmar de un vistazo que todo quedó funcionando después de prender la compu. Si no lo ponés, no se manda ese aviso.
 
 ### Paso 5: Primer arranque y escaneo del código QR
 
@@ -216,6 +220,27 @@ Si no las agregás, el programa usa esos mismos valores por defecto de todas for
 
 No hace falta tocar nada en Firebase: el programa crea solo, la primera vez que corre el chequeo semanal, un dato nuevo en la base (`configuracion/recordatorioSemanal/ultimoEnviado`) para llevar la cuenta de cuándo mandó el último recordatorio. Como este programa usa la clave de administrador (no las reglas normales de lectura/escritura), no hace falta cambiar ninguna regla de seguridad para que pueda escribir ahí.
 
+### Actualización a Baileys 7
+
+Esta versión usa Baileys 7 en vez de la línea 6.7 (que ya no recibe cambios). Baileys es la librería que se conecta a WhatsApp. Si ya tenías el programa corriendo con la versión anterior:
+
+1. En la computadora del súper:
+
+```
+pm2 stop notificaciones-fiado
+```
+
+2. Copiá los archivos del proyecto nuevo **encima** de la carpeta `notificaciones-fiado` existente, reemplazando los que tengan el mismo nombre. No borres la carpeta: el `.env`, el `firebase-credenciales.json` y la carpeta `auth_info` no vienen en el ZIP y tienen que quedar como están.
+
+3. Instalá la versión nueva de las dependencias:
+
+```
+cd C:\Users\TU-USUARIO\Documents\notificaciones-fiado
+npm install
+```
+
+4. Volvé a vincular el dispositivo. La documentación de Baileys indica que las sesiones de la línea 6.x se pueden migrar, pero no lo garantiza, y vincular de nuevo es lo más seguro. Seguí los pasos de **"Reiniciar la sesión de WhatsApp"** más abajo.
+
 ---
 
 ## Configurar el envío de correo
@@ -241,6 +266,48 @@ Si usás otro proveedor de correo en vez de Gmail (Outlook, Zoho, un correo de t
 
 ---
 
+## Reiniciar la sesión de WhatsApp
+
+Hay que hacerlo cuando el programa quedó desvinculado (por ejemplo, si se quitó el dispositivo desde el celular) o cuando los logs muestran que no logra conectar. Se hace en la computadora del súper, en el "Símbolo del sistema" (`cmd`):
+
+1. Detené el programa:
+
+```
+pm2 stop notificaciones-fiado
+```
+
+2. Entrá a la carpeta del programa (si no recordás la ruta, `pm2 describe notificaciones-fiado` la muestra en la fila `exec cwd`):
+
+```
+cd C:\Users\TU-USUARIO\Documents\notificaciones-fiado
+```
+
+3. Borrá la sesión guardada:
+
+```
+rmdir /s /q auth_info
+```
+
+4. Arrancá el programa a mano para que muestre el QR:
+
+```
+npm start
+```
+
+5. En el celular del súper abrí WhatsApp > **Dispositivos vinculados** > **Vincular un dispositivo** y escaneá el QR. Esperá a que salga `Conectado a WhatsApp correctamente.` Antes de escanear, revisá que no queden otros dispositivos vinculados además del programa.
+6. Apagá el programa con la tecla **Ctrl** y la tecla **C** al mismo tiempo (es una combinación de teclas, no se escribe).
+7. Dejalo otra vez bajo PM2:
+
+```
+pm2 restart notificaciones-fiado
+pm2 save
+pm2 logs notificaciones-fiado --lines 30 --nostream
+```
+
+Tiene que aparecer `Conectado a WhatsApp correctamente.` y, si configuraste `NUMERO_AVISO_INICIO`, `Aviso de arranque enviado.`, y el mensaje te llega al celular.
+
+---
+
 ## Preguntas frecuentes
 
 **¿Qué pasa si la compu está apagada?**
@@ -253,7 +320,13 @@ No se le manda nada, y no genera ningún error. El sistema sigue funcionando nor
 Se anota el error en los logs (`pm2 logs notificaciones-fiado`), pero el programa sigue corriendo y sigue esperando la próxima transacción. El WhatsApp y el correo son independientes entre sí: si uno falla, el otro se intenta igual.
 
 **¿Qué pasa si la sesión de WhatsApp se desconecta?**
-Va a aparecer en los logs un mensaje de que se cerró la sesión y hay que volver a escanear el QR. Si eso pasa, hay que correr `pm2 logs notificaciones-fiado` (o entrar directo con `npm start` para ver el QR en pantalla), volver a vincular el dispositivo, y ya sigue funcionando. Esto no afecta el envío de correos, que sigue funcionando aparte.
+Va a aparecer en los logs un mensaje de que se cerró la sesión y hay que volver a escanear el QR. Si eso pasa, seguí los pasos de **"Reiniciar la sesión de WhatsApp"** (arriba). Mientras tanto no se mandan WhatsApp. Los correos siguen saliendo, siempre que el programa haya llegado a conectar a WhatsApp después de arrancar, porque la escucha de compras nuevas y el recordatorio semanal empiezan recién cuando WhatsApp conecta.
+
+**¿Qué pasa si en los logs se repite "Se cerró la conexión con WhatsApp" una y otra vez y nunca sale el QR?**
+Mirá el código que aparece entre paréntesis en esa línea. El programa espera 5 segundos entre un intento y otro. Si es 405, WhatsApp está rechazando la versión de WhatsApp Web con la que se conecta el programa. Al arrancar, el programa consulta la versión actual en el repositorio de Baileys (`raw.githubusercontent.com`) y se conecta con esa. Si la compu no puede llegar a esa dirección, usa la versión que trae el paquete instalado, que con el tiempo queda vieja. Revisá que la compu tenga internet y que no haya un antivirus o firewall bloqueando esa dirección. Si el código es otro (por ejemplo 408), el problema suele ser la red de la compu.
+
+**¿Qué pasa si los envíos por WhatsApp fallan con "bad-request" pero el correo sí sale?**
+El log muestra algo como `No se pudo enviar el WhatsApp a [nombre]: bad-request (código 400)`. El programa sigue funcionando y lo reintenta con la siguiente compra, pero ese mensaje no se vuelve a mandar. Revisá que esté instalada la línea 7 de Baileys con `npm ls @whiskeysockets/baileys` (según reportes de la comunidad, la 6.7.24 y anteriores tienen problemas para enviar a algunos números). Si ya está en la 7 y sigue fallando, probá volver a vincular el dispositivo.
 
 **¿Hay que tocar algo en la laptop donde tenés GitHub y Vercel?**
 No, nada. Este servicio es completamente aparte, solo vive en la compu del súper, y solo necesita que la base de datos de Firebase sea la misma (que ya lo es).

@@ -1,10 +1,5 @@
 require('dotenv').config()
 const path = require('path')
-const {
-  default: makeWASocket,
-  useMultiFileAuthState,
-  DisconnectReason,
-} = require('@whiskeysockets/baileys')
 const qrcode = require('qrcode-terminal')
 const admin = require('firebase-admin')
 const pino = require('pino')
@@ -238,13 +233,34 @@ function htmlRecordatorioSemanal(nombre, movimientos, saldo) {
 // ---------- WhatsApp ----------
 
 let sock = null
+let baileys = null
 let escuchando = false // evita registrar el listener de Firebase más de una vez si se reconecta
 let avisoInicioEnviado = false // evita mandar el aviso de arranque más de una vez por corrida
 
+const ESPERA_RECONEXION_MS = 5000
+
+// Baileys 7 es solo ESM, no se puede cargar con require() desde CommonJS.
+async function cargarBaileys() {
+  if (!baileys) baileys = await import('@whiskeysockets/baileys')
+  return baileys
+}
+
+function motivoError(error) {
+  const codigo = error.output?.statusCode
+  return codigo ? `${error.message} (código ${codigo})` : error.message
+}
+
 async function iniciarWhatsApp() {
+  const { default: makeWASocket, useMultiFileAuthState, fetchLatestBaileysVersion } = await cargarBaileys()
   const { state, saveCreds } = await useMultiFileAuthState('./auth_info')
 
+  // La versión de WhatsApp Web que trae Baileys queda vieja y WhatsApp acaba
+  // rechazándola (error 405, nunca sale el QR). Si no se puede consultar la
+  // actual, fetchLatestBaileysVersion devuelve la que trae el paquete.
+  const { version } = await fetchLatestBaileysVersion()
+
   sock = makeWASocket({
+    version,
     auth: state,
     printQRInTerminal: false,
     logger: pino({ level: 'silent' }), // no necesitamos ver el detalle interno de Baileys
@@ -265,10 +281,11 @@ async function iniciarWhatsApp() {
 
     if (connection === 'close') {
       const motivo = lastDisconnect?.error?.output?.statusCode
-      const debeReconectar = motivo !== DisconnectReason.loggedOut
-      console.log('Se cerró la conexión con WhatsApp. ¿Va a reconectar solo?', debeReconectar)
+      const debeReconectar = motivo !== baileys.DisconnectReason.loggedOut
+      console.log(`Se cerró la conexión con WhatsApp (código ${motivo}). ¿Va a reconectar solo?`, debeReconectar)
       if (debeReconectar) {
-        iniciarWhatsApp()
+        // Sin la espera, un fallo repetido reintenta sin parar y se come la memoria.
+        setTimeout(iniciarWhatsApp, ESPERA_RECONEXION_MS)
       } else {
         console.log(
           'La sesión se cerró desde el teléfono (logout). Borrá la carpeta "auth_info" y volvé a arrancar el programa para escanear el QR de nuevo.'
@@ -299,7 +316,7 @@ async function avisarInicio() {
     await sock.sendMessage(numero + '@s.whatsapp.net', { text: texto })
     console.log('Aviso de arranque enviado.')
   } catch (error) {
-    console.error('No se pudo enviar el aviso de arranque (no pasa nada, se sigue funcionando):', error.message)
+    console.error('No se pudo enviar el aviso de arranque (no pasa nada, se sigue funcionando):', motivoError(error))
   }
 }
 
@@ -349,7 +366,7 @@ function escucharTransacciones() {
               console.log(`WhatsApp enviado a ${cliente.nombre} (${numero})`)
             }
           } catch (error) {
-            console.error(`No se pudo enviar el WhatsApp a ${cliente.nombre} (no pasa nada, se sigue funcionando):`, error.message)
+            console.error(`No se pudo enviar el WhatsApp a ${cliente.nombre} (no pasa nada, se sigue funcionando):`, motivoError(error))
           }
         }
 
@@ -441,7 +458,7 @@ async function enviarRecordatorioSemanal() {
           console.log(`Recordatorio semanal por WhatsApp enviado a ${cliente.nombre}`)
         }
       } catch (error) {
-        console.error(`No se pudo enviar el recordatorio por WhatsApp a ${cliente.nombre}:`, error.message)
+        console.error(`No se pudo enviar el recordatorio por WhatsApp a ${cliente.nombre}:`, motivoError(error))
       }
     }
 
