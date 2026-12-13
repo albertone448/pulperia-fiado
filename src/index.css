@@ -907,6 +907,29 @@ a:focus-visible {
 
 /* ---------- Pago con múltiples métodos ---------- */
 
+.btn-pagar-total {
+  width: 100%;
+  min-height: 46px;
+  margin-top: 8px;
+  padding: 10px 14px;
+  background: var(--color-morado-claro);
+  color: var(--color-morado-oscuro);
+  border: 1.5px solid var(--color-morado);
+  border-radius: 8px;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-pagar-total:hover:not(:disabled) {
+  background: #e3d3f6;
+}
+
+.btn-pagar-total:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 .fila-metodo-pago-header {
   display: flex;
   gap: 8px;

@@ -106,11 +106,11 @@ El objetivo es mejorar la lectura, reducir errores de toque y dar confirmaciones
 - **Por qué afecta a este usuario:** Un toque accidental puede ocultar un producto que sí necesitaba etiqueta.
 - **Corrección propuesta:** Evaluar si conviene agregar confirmación o un botón temporal de "Deshacer" (no se implementa aún para no ralentizar el flujo diario sin validar con el usuario).
 
-### 16. Atajo "Pagar saldo completo" en el modal de pagos
+### 16. Atajo "Pagar saldo completo" en el modal de pagos (implementado)
 - **Pantalla o componente:** `NewPaymentModal.jsx`.
-- **Problema:** Si el cliente paga todo lo que debe, el cajero debe digitar el saldo manualmente.
-- **Por qué afecta a este usuario:** Un botón opcional para rellenar el saldo exacto reduciría errores de tipeo, aunque suma un control extra al modal.
-- **Corrección propuesta:** Consultar con el negocio si desean este atajo antes de añadir controles nuevos.
+- **Problema:** Si el cliente paga todo lo que debe, el cajero debía digitar el saldo manualmente (por ejemplo `35670`).
+- **Por qué afecta a este usuario:** Rellenar el saldo exacto con un toque evita errores de tipeo en montos con varios dígitos.
+- **Resolución aplicada:** Se agregó el botón `"Pagar saldo completo (₡...)"` (visible cuando `deudaActual > 0`), que completa el campo de monto sin enviar automáticamente para permitir elegir el método de pago y confirmar.
 
 ### 17. Búsqueda de clientes por número de teléfono
 - **Pantalla o componente:** `ClientList.jsx`.

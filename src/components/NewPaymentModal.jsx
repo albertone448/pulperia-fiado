@@ -28,6 +28,13 @@ export default function NewPaymentModal({ clienteId, cliente, deudaActual, perfi
     setFilas((prev) => prev.filter((_, idx) => idx !== i))
   }
 
+  function llenarSaldoCompleto() {
+    const montoTotal = Math.round(deudaActual)
+    if (montoTotal <= 0) return
+    setError('')
+    setFilas((prev) => [{ metodo: prev[0]?.metodo || 'efectivo', monto: String(montoTotal) }])
+  }
+
   const total = filas.reduce((acc, f) => acc + (Number(f.monto) || 0), 0)
 
   async function handleSubmit(e) {
@@ -78,6 +85,17 @@ export default function NewPaymentModal({ clienteId, cliente, deudaActual, perfi
     <div className="modal-fondo" onClick={guardando ? undefined : onCerrar}>
       <form className="modal-tarjeta" onClick={(e) => e.stopPropagation()} onSubmit={handleSubmit}>
         <h2 className="modal-titulo">Registrar pago</h2>
+
+        {deudaActual > 0 && (
+          <button
+            type="button"
+            className="btn-pagar-total"
+            onClick={llenarSaldoCompleto}
+            disabled={guardando}
+          >
+            Pagar saldo completo ({formatColones(deudaActual)})
+          </button>
+        )}
 
         <div className="fila-metodo-pago-header">
           <span className="campo-label fila-metodo-pago-header-metodo">Método de pago</span>
