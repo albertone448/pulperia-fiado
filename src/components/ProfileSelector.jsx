@@ -71,20 +71,22 @@ export default function ProfileSelector({ perfiles, onSeleccionar, onCerrarSesio
               <span key={i} className={i < pinIngresado.length ? 'pin-punto pin-punto-lleno' : 'pin-punto'} />
             ))}
           </div>
-          {error && <p className="mensaje-error">{error}</p>}
+          {error && <p className="mensaje-error" role="alert">{error}</p>}
           <div className="pin-teclado">
             {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => (
-              <button key={n} className="pin-tecla" onClick={() => digitar(String(n))}>
+              <button key={n} className="pin-tecla" type="button" onClick={() => digitar(String(n))}>
                 {n}
               </button>
             ))}
             <button
               className="pin-tecla pin-tecla-borrar"
+              type="button"
+              aria-label="Borrar último dígito"
               onClick={() => setPinIngresado((p) => p.slice(0, -1))}
             >
-              &#9003;
+              Borrar
             </button>
-            <button className="pin-tecla" onClick={() => digitar('0')}>
+            <button className="pin-tecla" type="button" onClick={() => digitar('0')}>
               0
             </button>
             <span />
@@ -123,25 +125,33 @@ function CrearPerfil({ onCancelar, onCreado }) {
   const [pin1, setPin1] = useState('')
   const [pin2, setPin2] = useState('')
   const [error, setError] = useState('')
+  const [guardando, setGuardando] = useState(false)
 
-  function handleSubmit(e) {
+  async function handleSubmit(e) {
     e.preventDefault()
+    if (guardando) return
     setError('')
     if (nombre.trim().length < 2) {
-      setError('Poné un nombre válido')
+      setError('Escribí un nombre de al menos 2 letras.')
       return
     }
     if (!/^\d{4}$/.test(pin1)) {
-      setError('El PIN debe ser de 4 números')
+      setError('El PIN debe tener exactamente 4 números.')
       return
     }
     if (pin1 !== pin2) {
-      setError('Los PIN no coinciden')
+      setError('Los dos PIN no coinciden. Escribilos igual en ambos campos.')
       return
     }
-    const nuevoRef = push(ref(db, 'perfiles'))
-    update(nuevoRef, { nombre: nombre.trim(), pin: pin1 })
-    onCreado()
+    setGuardando(true)
+    try {
+      const nuevoRef = push(ref(db, 'perfiles'))
+      await update(nuevoRef, { nombre: nombre.trim(), pin: pin1 })
+      onCreado()
+    } catch {
+      setError('No se pudo crear el perfil. Revisá la conexión e intentá de nuevo.')
+      setGuardando(false)
+    }
   }
 
   return (
@@ -149,35 +159,46 @@ function CrearPerfil({ onCancelar, onCreado }) {
       <form className="tarjeta-login" onSubmit={handleSubmit}>
         <h2 className="tarjeta-login-titulo">Nuevo perfil</h2>
 
-        <label className="campo-label">Nombre</label>
-        <input className="campo-input" value={nombre} onChange={(e) => setNombre(e.target.value)} autoFocus />
-
-        <label className="campo-label">PIN (4 números)</label>
+        <label className="campo-label" htmlFor="perfil-nombre">Nombre</label>
         <input
+          id="perfil-nombre"
+          className="campo-input"
+          value={nombre}
+          onChange={(e) => setNombre(e.target.value)}
+          disabled={guardando}
+          autoFocus
+        />
+
+        <label className="campo-label" htmlFor="perfil-pin1">PIN (4 números)</label>
+        <input
+          id="perfil-pin1"
           className="campo-input"
           type="password"
           inputMode="numeric"
           maxLength={4}
           value={pin1}
           onChange={(e) => setPin1(e.target.value.replace(/\D/g, ''))}
+          disabled={guardando}
         />
 
-        <label className="campo-label">Repetí el PIN</label>
+        <label className="campo-label" htmlFor="perfil-pin2">Repetí el PIN</label>
         <input
+          id="perfil-pin2"
           className="campo-input"
           type="password"
           inputMode="numeric"
           maxLength={4}
           value={pin2}
           onChange={(e) => setPin2(e.target.value.replace(/\D/g, ''))}
+          disabled={guardando}
         />
 
-        {error && <p className="mensaje-error">{error}</p>}
+        {error && <p className="mensaje-error" role="alert">{error}</p>}
 
-        <button className="btn-primario" type="submit">
-          Crear perfil
+        <button className="btn-primario" type="submit" disabled={guardando}>
+          {guardando ? 'Creando...' : 'Crear perfil'}
         </button>
-        <button className="btn-secundario" type="button" onClick={onCancelar}>
+        <button className="btn-secundario" type="button" onClick={onCancelar} disabled={guardando}>
           Cancelar
         </button>
       </form>
