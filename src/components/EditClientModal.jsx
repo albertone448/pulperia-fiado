@@ -3,7 +3,7 @@ import { ref, update } from 'firebase/database'
 import { db } from '../firebase'
 import { formatColones } from '../utils/dateUtils'
 
-export default function EditClientModal({ clienteId, cliente, deuda, onCerrar, onEliminado }) {
+export default function EditClientModal({ clienteId, cliente, deuda, onCerrar, onEliminado, onAviso }) {
   const [nombre, setNombre] = useState(cliente.nombre || '')
   const [telefono, setTelefono] = useState(cliente.telefono || '')
   const [correo, setCorreo] = useState(cliente.correo || '')
@@ -11,77 +11,125 @@ export default function EditClientModal({ clienteId, cliente, deuda, onCerrar, o
   const [notificarCorreo, setNotificarCorreo] = useState(!!cliente.notificarCorreo)
   const [error, setError] = useState('')
   const [confirmando, setConfirmando] = useState(null) // 'eliminar' | 'suspender' | 'reactivar' | null
+  const [guardando, setGuardando] = useState(false)
 
   const puedeEliminar = deuda === 0
   const estaSuspendido = !!cliente.suspendido
 
-  function handleSubmit(e) {
+  async function handleSubmit(e) {
     e.preventDefault()
+    if (guardando) return
     if (nombre.trim().length < 2) {
-      setError('Poné un nombre válido')
+      setError('Escribí un nombre de al menos 2 letras.')
       return
     }
-    update(ref(db, `clientes/${clienteId}`), {
-      nombre: nombre.trim(),
-      telefono: telefono.trim() || null,
-      correo: correo.trim() || null,
-      // Sin teléfono/correo no hay a dónde mandar el aviso, así que la
-      // preferencia queda en false aunque el checkbox estuviera marcado.
-      notificarWhatsapp: telefono.trim() ? notificarWhatsapp : false,
-      notificarCorreo: correo.trim() ? notificarCorreo : false,
-    })
-    onCerrar()
+    setError('')
+    setGuardando(true)
+    try {
+      await update(ref(db, `clientes/${clienteId}`), {
+        nombre: nombre.trim(),
+        telefono: telefono.trim() || null,
+        correo: correo.trim() || null,
+        // Sin teléfono/correo no hay a dónde mandar el aviso, así que la
+        // preferencia queda en false aunque el checkbox estuviera marcado.
+        notificarWhatsapp: telefono.trim() ? notificarWhatsapp : false,
+        notificarCorreo: correo.trim() ? notificarCorreo : false,
+      })
+      onAviso?.('Datos del cliente guardados.')
+      onCerrar()
+    } catch {
+      setError('No se pudieron guardar los datos. Revisá la conexión e intentá de nuevo.')
+      setGuardando(false)
+    }
   }
 
   // Borrado lógico: el cliente se marca como inactivo y desaparece de la lista
   // principal, pero el registro y su historial quedan intactos y se puede
   // restaurar después desde "Clientes eliminados".
-  function handleEliminar() {
-    if (!puedeEliminar) return
-    update(ref(db, `clientes/${clienteId}`), {
-      inactivo: true,
-      inactivoDesde: Date.now(),
-    })
-    onEliminado?.()
+  async function handleEliminar() {
+    if (!puedeEliminar || guardando) return
+    setGuardando(true)
+    try {
+      await update(ref(db, `clientes/${clienteId}`), {
+        inactivo: true,
+        inactivoDesde: Date.now(),
+      })
+      onAviso?.(`Cliente ${cliente.nombre} eliminado.`)
+      onEliminado?.()
+    } catch {
+      setError('No se pudo eliminar el cliente. Revisá la conexión e intentá de nuevo.')
+      setGuardando(false)
+    }
   }
 
   // Suspensión: para clientes que dejaron de venir pero podrían volver. Se
   // mantiene en la lista de clientes, separado abajo del todo, y no se le
   // pueden anotar compras nuevas, pero sigue viéndose con normalidad para
   // consultarlo o registrarle pagos.
-  function handleSuspender() {
-    update(ref(db, `clientes/${clienteId}`), {
-      suspendido: true,
-      suspendidoDesde: Date.now(),
-    })
-    onCerrar()
+  async function handleSuspender() {
+    if (guardando) return
+    setGuardando(true)
+    try {
+      await update(ref(db, `clientes/${clienteId}`), {
+        suspendido: true,
+        suspendidoDesde: Date.now(),
+      })
+      onAviso?.(`Cliente ${cliente.nombre} suspendido.`)
+      onCerrar()
+    } catch {
+      setError('No se pudo suspender el cliente. Revisá la conexión e intentá de nuevo.')
+      setGuardando(false)
+    }
   }
 
-  function handleReactivar() {
-    update(ref(db, `clientes/${clienteId}`), {
-      suspendido: null,
-      suspendidoDesde: null,
-    })
-    onCerrar()
+  async function handleReactivar() {
+    if (guardando) return
+    setGuardando(true)
+    try {
+      await update(ref(db, `clientes/${clienteId}`), {
+        suspendido: null,
+        suspendidoDesde: null,
+      })
+      onAviso?.(`Cliente ${cliente.nombre} reactivado.`)
+      onCerrar()
+    } catch {
+      setError('No se pudo reactivar el cliente. Revisá la conexión e intentá de nuevo.')
+      setGuardando(false)
+    }
   }
 
   return (
-    <div className="modal-fondo" onClick={onCerrar}>
+    <div className="modal-fondo" onClick={guardando ? undefined : onCerrar}>
       <form className="modal-tarjeta" onClick={(e) => e.stopPropagation()} onSubmit={handleSubmit}>
         <h2 className="modal-titulo">Editar cliente</h2>
 
-        <label className="campo-label">Nombre completo</label>
-        <input className="campo-input" value={nombre} onChange={(e) => setNombre(e.target.value)} autoFocus />
-
-        <label className="campo-label">Teléfono (opcional)</label>
-        <input className="campo-input" value={telefono} onChange={(e) => setTelefono(e.target.value)} />
-
-        <label className="campo-label">Correo electrónico (opcional)</label>
+        <label className="campo-label" htmlFor="edit-cliente-nombre">Nombre completo</label>
         <input
+          id="edit-cliente-nombre"
+          className="campo-input"
+          value={nombre}
+          onChange={(e) => setNombre(e.target.value)}
+          disabled={guardando}
+          autoFocus
+        />
+
+        <label className="campo-label" htmlFor="edit-cliente-tel">Teléfono (opcional)</label>
+        <input
+          id="edit-cliente-tel"
+          className="campo-input"
+          value={telefono}
+          onChange={(e) => setTelefono(e.target.value)}
+          disabled={guardando}
+        />
+
+        <label className="campo-label" htmlFor="edit-cliente-correo">Correo electrónico (opcional)</label>
+        <input
+          id="edit-cliente-correo"
           className="campo-input"
           type="email"
           value={correo}
           onChange={(e) => setCorreo(e.target.value)}
+          disabled={guardando}
         />
 
         <label className="campo-label">Notificaciones automáticas</label>
@@ -106,17 +154,17 @@ export default function EditClientModal({ clienteId, cliente, deuda, onCerrar, o
           </label>
         </div>
 
-        {error && <p className="mensaje-error">{error}</p>}
+        {error && <p className="mensaje-error" role="alert">{error}</p>}
 
         {confirmando === 'eliminar' && (
           <div className="confirmacion-borrado">
             <p>¿Seguro que querés eliminar a {cliente.nombre}? Podés restaurarlo después desde "Clientes eliminados".</p>
             <div className="modal-acciones">
-              <button className="btn-secundario" type="button" onClick={() => setConfirmando(null)}>
-                No
+              <button className="btn-secundario" type="button" onClick={() => setConfirmando(null)} disabled={guardando}>
+                No, conservar
               </button>
-              <button className="btn-peligro" type="button" onClick={handleEliminar}>
-                Sí, eliminar
+              <button className="btn-peligro" type="button" onClick={handleEliminar} disabled={guardando}>
+                {guardando ? 'Eliminando...' : 'Sí, eliminar'}
               </button>
             </div>
           </div>
@@ -130,11 +178,11 @@ export default function EditClientModal({ clienteId, cliente, deuda, onCerrar, o
               Se puede reactivar cuando quieras.
             </p>
             <div className="modal-acciones">
-              <button className="btn-secundario" type="button" onClick={() => setConfirmando(null)}>
+              <button className="btn-secundario" type="button" onClick={() => setConfirmando(null)} disabled={guardando}>
                 No
               </button>
-              <button className="btn-primario" type="button" onClick={handleSuspender}>
-                Sí, suspender
+              <button className="btn-primario" type="button" onClick={handleSuspender} disabled={guardando}>
+                {guardando ? 'Guardando...' : 'Sí, suspender'}
               </button>
             </div>
           </div>
@@ -147,11 +195,11 @@ export default function EditClientModal({ clienteId, cliente, deuda, onCerrar, o
               con normalidad.
             </p>
             <div className="modal-acciones">
-              <button className="btn-secundario" type="button" onClick={() => setConfirmando(null)}>
+              <button className="btn-secundario" type="button" onClick={() => setConfirmando(null)} disabled={guardando}>
                 No
               </button>
-              <button className="btn-primario" type="button" onClick={handleReactivar}>
-                Sí, reactivar
+              <button className="btn-primario" type="button" onClick={handleReactivar} disabled={guardando}>
+                {guardando ? 'Guardando...' : 'Sí, reactivar'}
               </button>
             </div>
           </div>
@@ -163,7 +211,7 @@ export default function EditClientModal({ clienteId, cliente, deuda, onCerrar, o
               <button
                 className="btn-peligro-texto"
                 type="button"
-                disabled={!puedeEliminar}
+                disabled={!puedeEliminar || guardando}
                 onClick={() => setConfirmando('eliminar')}
               >
                 Eliminar cliente
@@ -172,6 +220,7 @@ export default function EditClientModal({ clienteId, cliente, deuda, onCerrar, o
                 <button
                   className="btn-link"
                   type="button"
+                  disabled={guardando}
                   onClick={() => setConfirmando(estaSuspendido ? 'reactivar' : 'suspender')}
                 >
                   {estaSuspendido ? 'Reactivar cliente' : 'Suspender cliente'}
@@ -185,11 +234,11 @@ export default function EditClientModal({ clienteId, cliente, deuda, onCerrar, o
             )}
 
             <div className="modal-acciones">
-              <button className="btn-secundario" type="button" onClick={onCerrar}>
+              <button className="btn-secundario" type="button" onClick={onCerrar} disabled={guardando}>
                 Cancelar
               </button>
-              <button className="btn-primario" type="submit">
-                Guardar
+              <button className="btn-primario" type="submit" disabled={guardando}>
+                {guardando ? 'Guardando...' : 'Guardar cambios'}
               </button>
             </div>
           </>

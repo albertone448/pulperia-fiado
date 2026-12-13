@@ -6,7 +6,7 @@ import { formatColones, formatFechaHora } from '../utils/dateUtils'
 
 const LIMITE_DEFAULT = 50000
 
-export default function ClientList({ clientes, transacciones, perfilActivo, perfiles, onAbrirCliente }) {
+export default function ClientList({ clientes, transacciones, perfilActivo, perfiles, onAbrirCliente, onAviso }) {
   const [busqueda, setBusqueda] = useState('')
   const [creando, setCreando] = useState(false)
   const [creandoEsporadico, setCreandoEsporadico] = useState(false)
@@ -81,8 +81,9 @@ export default function ClientList({ clientes, transacciones, perfilActivo, perf
 
   const totalGeneral = totalActivos + totalSuspendidos + totalEsporadicos
 
-  function restaurarCliente(id) {
-    update(ref(db, `clientes/${id}`), { inactivo: null, inactivoDesde: null })
+  async function restaurarCliente(id, nombre) {
+    await update(ref(db, `clientes/${id}`), { inactivo: null, inactivoDesde: null })
+    onAviso?.(`Cliente ${nombre} restaurado.`)
   }
 
   if (viendoArchivo) {
@@ -111,8 +112,8 @@ export default function ClientList({ clientes, transacciones, perfilActivo, perf
                   </span>
                 )}
               </div>
-              <button className="btn-secundario" type="button" onClick={() => restaurarCliente(id)}>
-                Restaurar
+              <button className="btn-secundario" type="button" onClick={() => restaurarCliente(id, cliente.nombre)}>
+                Restaurar cliente
               </button>
             </div>
           ))}
@@ -126,12 +127,13 @@ export default function ClientList({ clientes, transacciones, perfilActivo, perf
       <div className="barra-superior">
         <input
           className="campo-input campo-busqueda"
-          placeholder="Buscar cliente..."
+          aria-label="Buscar cliente por nombre"
+          placeholder="Buscar cliente por nombre..."
           value={busqueda}
           onChange={(e) => setBusqueda(e.target.value)}
         />
         <button className="btn-primario btn-ancho-fijo" onClick={() => setCreando(true)}>
-          + Cliente
+          + Nuevo cliente
         </button>
       </div>
 
@@ -175,7 +177,11 @@ export default function ClientList({ clientes, transacciones, perfilActivo, perf
       <h3 className="subtitulo-historial">Clientes</h3>
       <div className="lista-clientes">
         {listaOrdenada.length === 0 && (
-          <p className="texto-vacio">No hay clientes todavía. Creá el primero.</p>
+          <p className="texto-vacio">
+            {busqueda.trim()
+              ? 'No se encontró ningún cliente con ese nombre.'
+              : 'No hay clientes registrados todavía. Tocá "+ Nuevo cliente" para agregar el primero.'}
+          </p>
         )}
         {listaOrdenada.map(({ id, cliente, deuda }) => (
           <button key={id} className="fila-cliente" onClick={() => onAbrirCliente(id)}>
@@ -221,12 +227,13 @@ export default function ClientList({ clientes, transacciones, perfilActivo, perf
         </button>
       )}
 
-      {creando && <NuevoCliente onCerrar={() => setCreando(false)} />}
+      {creando && <NuevoCliente onCerrar={() => setCreando(false)} onAviso={onAviso} />}
       {creandoEsporadico && (
         <NuevaVentaEsporadica
           perfilActivo={perfilActivo}
           perfiles={perfiles}
           onCerrar={() => setCreandoEsporadico(false)}
+          onAviso={onAviso}
           onCreada={(id) => {
             setCreandoEsporadico(false)
             onAbrirCliente(id)
@@ -237,65 +244,97 @@ export default function ClientList({ clientes, transacciones, perfilActivo, perf
   )
 }
 
-function NuevoCliente({ onCerrar }) {
+function NuevoCliente({ onCerrar, onAviso }) {
   const [nombre, setNombre] = useState('')
   const [telefono, setTelefono] = useState('')
   const [correo, setCorreo] = useState('')
   const [limite, setLimite] = useState(String(LIMITE_DEFAULT))
   const [error, setError] = useState('')
+  const [guardando, setGuardando] = useState(false)
 
-  function handleSubmit(e) {
+  async function handleSubmit(e) {
     e.preventDefault()
+    if (guardando) return
     if (nombre.trim().length < 2) {
-      setError('Poné el nombre del cliente')
+      setError('Escribí el nombre del cliente (mínimo 2 letras).')
       return
     }
-    const nuevoRef = push(ref(db, 'clientes'))
-    update(nuevoRef, {
-      nombre: nombre.trim(),
-      telefono: telefono.trim() || null,
-      correo: correo.trim() || null,
-      // Preferencias de notificación por defecto: WhatsApp activado (así se
-      // mantiene el comportamiento de siempre) y correo apagado hasta que se
-      // active a mano desde "Editar datos del cliente".
-      notificarWhatsapp: true,
-      notificarCorreo: false,
-      limite: Number(limite) || LIMITE_DEFAULT,
-      creado: Date.now(),
-    })
-    onCerrar()
+    setError('')
+    setGuardando(true)
+    try {
+      const nuevoRef = push(ref(db, 'clientes'))
+      await update(nuevoRef, {
+        nombre: nombre.trim(),
+        telefono: telefono.trim() || null,
+        correo: correo.trim() || null,
+        // Preferencias de notificación por defecto: WhatsApp activado (así se
+        // mantiene el comportamiento de siempre) y correo apagado hasta que se
+        // active a mano desde "Editar datos del cliente".
+        notificarWhatsapp: true,
+        notificarCorreo: false,
+        limite: Number(limite) || LIMITE_DEFAULT,
+        creado: Date.now(),
+      })
+      onAviso?.(`Cliente ${nombre.trim()} guardado.`)
+      onCerrar()
+    } catch {
+      setError('No se pudo guardar el cliente. Revisá la conexión e intentá de nuevo.')
+      setGuardando(false)
+    }
   }
 
   return (
-    <div className="modal-fondo" onClick={onCerrar}>
+    <div className="modal-fondo" onClick={guardando ? undefined : onCerrar}>
       <form className="modal-tarjeta" onClick={(e) => e.stopPropagation()} onSubmit={handleSubmit}>
         <h2 className="modal-titulo">Nuevo cliente</h2>
 
-        <label className="campo-label">Nombre completo</label>
-        <input className="campo-input" value={nombre} onChange={(e) => setNombre(e.target.value)} autoFocus />
-
-        <label className="campo-label">Teléfono (opcional)</label>
-        <input className="campo-input" value={telefono} onChange={(e) => setTelefono(e.target.value)} />
-
-        <label className="campo-label">Correo electrónico (opcional)</label>
-        <input className="campo-input" type="email" value={correo} onChange={(e) => setCorreo(e.target.value)} />
-
-        <label className="campo-label">Límite de crédito</label>
+        <label className="campo-label" htmlFor="nuevo-cliente-nombre">Nombre completo</label>
         <input
+          id="nuevo-cliente-nombre"
           className="campo-input"
+          value={nombre}
+          onChange={(e) => setNombre(e.target.value)}
+          disabled={guardando}
+          autoFocus
+        />
+
+        <label className="campo-label" htmlFor="nuevo-cliente-tel">Teléfono (opcional)</label>
+        <input
+          id="nuevo-cliente-tel"
+          className="campo-input"
+          value={telefono}
+          onChange={(e) => setTelefono(e.target.value)}
+          disabled={guardando}
+        />
+
+        <label className="campo-label" htmlFor="nuevo-cliente-correo">Correo electrónico (opcional)</label>
+        <input
+          id="nuevo-cliente-correo"
+          className="campo-input"
+          type="email"
+          value={correo}
+          onChange={(e) => setCorreo(e.target.value)}
+          disabled={guardando}
+        />
+
+        <label className="campo-label" htmlFor="nuevo-cliente-limite">Límite de crédito (₡)</label>
+        <input
+          id="nuevo-cliente-limite"
+          className="campo-input campo-monto"
           type="number"
           value={limite}
           onChange={(e) => setLimite(e.target.value)}
+          disabled={guardando}
         />
 
-        {error && <p className="mensaje-error">{error}</p>}
+        {error && <p className="mensaje-error" role="alert">{error}</p>}
 
         <div className="modal-acciones">
-          <button className="btn-secundario" type="button" onClick={onCerrar}>
+          <button className="btn-secundario" type="button" onClick={onCerrar} disabled={guardando}>
             Cancelar
           </button>
-          <button className="btn-primario" type="submit">
-            Guardar
+          <button className="btn-primario" type="submit" disabled={guardando}>
+            {guardando ? 'Guardando...' : 'Guardar cliente'}
           </button>
         </div>
       </form>
@@ -303,56 +342,67 @@ function NuevoCliente({ onCerrar }) {
   )
 }
 
-function NuevaVentaEsporadica({ perfilActivo, perfiles, onCerrar, onCreada }) {
+function NuevaVentaEsporadica({ perfilActivo, perfiles, onCerrar, onCreada, onAviso }) {
   const [nombre, setNombre] = useState('')
   const [telefono, setTelefono] = useState('')
   const [correo, setCorreo] = useState('')
   const [monto, setMonto] = useState('')
   const [nota, setNota] = useState('')
   const [error, setError] = useState('')
+  const [guardando, setGuardando] = useState(false)
 
-  function handleSubmit(e) {
+  async function handleSubmit(e) {
     e.preventDefault()
+    if (guardando) return
     if (nombre.trim().length < 2) {
-      setError('Poné el nombre de la persona')
+      setError('Escribí el nombre de la persona (mínimo 2 letras).')
       return
     }
     const montoNum = Number(monto) || 0
     if (montoNum <= 0) {
-      setError('Poné el monto de la compra')
+      setError('Escribí un monto mayor a cero, por ejemplo 2500.')
       return
     }
 
-    const clienteRef = push(ref(db, 'clientes'))
-    update(clienteRef, {
-      nombre: nombre.trim(),
-      telefono: telefono.trim() || null,
-      correo: correo.trim() || null,
-      esporadico: true,
-      // Acá no hay casillas de notificación: si dejó el teléfono o el correo
-      // es porque se quiere avisar por ahí, no tiene sentido un paso extra
-      // para algo que va a pasar una sola vez.
-      notificarWhatsapp: !!telefono.trim(),
-      notificarCorreo: !!correo.trim(),
-      creado: Date.now(),
-    })
+    const montoFinal = Math.round(montoNum)
+    setError('')
+    setGuardando(true)
+    try {
+      const clienteRef = push(ref(db, 'clientes'))
+      await update(clienteRef, {
+        nombre: nombre.trim(),
+        telefono: telefono.trim() || null,
+        correo: correo.trim() || null,
+        esporadico: true,
+        // Acá no hay casillas de notificación: si dejó el teléfono o el correo
+        // es porque se quiere avisar por ahí, no tiene sentido un paso extra
+        // para algo que va a pasar una sola vez.
+        notificarWhatsapp: !!telefono.trim(),
+        notificarCorreo: !!correo.trim(),
+        creado: Date.now(),
+      })
 
-    const transaccionRef = push(ref(db, 'transacciones'))
-    update(transaccionRef, {
-      clienteId: clienteRef.key,
-      tipo: 'cargo',
-      descripcion: nota.trim() || '',
-      monto: Math.round(montoNum),
-      perfilId: perfilActivo,
-      perfilNombre: perfiles[perfilActivo]?.nombre || '',
-      timestamp: Date.now(),
-    })
+      const transaccionRef = push(ref(db, 'transacciones'))
+      await update(transaccionRef, {
+        clienteId: clienteRef.key,
+        tipo: 'cargo',
+        descripcion: nota.trim() || '',
+        monto: montoFinal,
+        perfilId: perfilActivo,
+        perfilNombre: perfiles[perfilActivo]?.nombre || '',
+        timestamp: Date.now(),
+      })
 
-    onCreada(clienteRef.key)
+      onAviso?.(`Venta esporádica de ${formatColones(montoFinal)} anotada.`)
+      onCreada(clienteRef.key)
+    } catch {
+      setError('No se pudo guardar la venta. Revisá la conexión e intentá de nuevo.')
+      setGuardando(false)
+    }
   }
 
   return (
-    <div className="modal-fondo" onClick={onCerrar}>
+    <div className="modal-fondo" onClick={guardando ? undefined : onCerrar}>
       <form className="modal-tarjeta" onClick={(e) => e.stopPropagation()} onSubmit={handleSubmit}>
         <h2 className="modal-titulo">Venta esporádica</h2>
         <p className="texto-trazabilidad">
@@ -360,41 +410,65 @@ function NuevaVentaEsporadica({ perfilActivo, perfiles, onCerrar, onCreada }) {
           pague por completo.
         </p>
 
-        <label className="campo-label">Nombre</label>
-        <input className="campo-input" value={nombre} onChange={(e) => setNombre(e.target.value)} autoFocus />
-
-        <label className="campo-label">Teléfono (opcional)</label>
-        <input className="campo-input" value={telefono} onChange={(e) => setTelefono(e.target.value)} />
-
-        <label className="campo-label">Correo electrónico (opcional)</label>
-        <input className="campo-input" type="email" value={correo} onChange={(e) => setCorreo(e.target.value)} />
-
-        <label className="campo-label">Monto</label>
+        <label className="campo-label" htmlFor="esp-nombre">Nombre</label>
         <input
+          id="esp-nombre"
+          className="campo-input"
+          value={nombre}
+          onChange={(e) => setNombre(e.target.value)}
+          disabled={guardando}
+          autoFocus
+        />
+
+        <label className="campo-label" htmlFor="esp-tel">Teléfono (opcional)</label>
+        <input
+          id="esp-tel"
+          className="campo-input"
+          value={telefono}
+          onChange={(e) => setTelefono(e.target.value)}
+          disabled={guardando}
+        />
+
+        <label className="campo-label" htmlFor="esp-correo">Correo electrónico (opcional)</label>
+        <input
+          id="esp-correo"
+          className="campo-input"
+          type="email"
+          value={correo}
+          onChange={(e) => setCorreo(e.target.value)}
+          disabled={guardando}
+        />
+
+        <label className="campo-label" htmlFor="esp-monto">Monto (₡)</label>
+        <input
+          id="esp-monto"
           className="campo-input campo-monto"
           type="number"
           inputMode="numeric"
           value={monto}
           onChange={(e) => setMonto(e.target.value)}
           placeholder="0"
+          disabled={guardando}
         />
 
-        <label className="campo-label">Nota (opcional)</label>
+        <label className="campo-label" htmlFor="esp-nota">Nota o detalle (opcional)</label>
         <input
+          id="esp-nota"
           className="campo-input"
           value={nota}
           onChange={(e) => setNota(e.target.value)}
           placeholder="Ej. pan y leche"
+          disabled={guardando}
         />
 
-        {error && <p className="mensaje-error">{error}</p>}
+        {error && <p className="mensaje-error" role="alert">{error}</p>}
 
         <div className="modal-acciones">
-          <button className="btn-secundario" type="button" onClick={onCerrar}>
+          <button className="btn-secundario" type="button" onClick={onCerrar} disabled={guardando}>
             Cancelar
           </button>
-          <button className="btn-primario" type="submit">
-            Guardar
+          <button className="btn-primario" type="submit" disabled={guardando}>
+            {guardando ? 'Guardando...' : 'Anotar venta'}
           </button>
         </div>
       </form>

@@ -67,28 +67,34 @@ export default function DailySummary({ clientes, transacciones, perfiles }) {
 
   return (
     <div className="contenedor">
-      <div className="barra-superior">
-        <label className="campo-label">Fecha</label>
-        <input className="campo-input" type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} />
+      <div className="campo-bloque">
+        <label className="campo-label" htmlFor="resumen-fecha">Fecha del resumen</label>
+        <input
+          id="resumen-fecha"
+          className="campo-input"
+          type="date"
+          value={fecha}
+          onChange={(e) => setFecha(e.target.value)}
+        />
       </div>
 
-      <div className="acciones-cliente">
-        <button className="btn-secundario" type="button" onClick={() => imprimir('simple')}>
+      <div className="acciones-cliente acciones-cliente-utilidades">
+        <button className="btn-utilidad" type="button" onClick={() => imprimir('simple')}>
           Imprimir totales
         </button>
-        <button className="btn-secundario" type="button" onClick={() => imprimir('detallado')}>
+        <button className="btn-utilidad" type="button" onClick={() => imprimir('detallado')}>
           Imprimir todo
         </button>
       </div>
-      <div className="acciones-cliente">
-        <button className="btn-secundario" type="button" onClick={handleCopiar}>
+      <div className="acciones-cliente acciones-cliente-utilidades">
+        <button className="btn-utilidad" type="button" onClick={handleCopiar}>
           {copiado ? 'Copiado ✓' : 'Copiar para WhatsApp'}
         </button>
       </div>
 
       <div className="tarjetas-resumen">
         <div className="tarjeta-resumen tarjeta-resumen-destacada">
-          <span className="tarjeta-resumen-label">Fiado hoy</span>
+          <span className="tarjeta-resumen-label">Fiado del día</span>
           <span className="tarjeta-resumen-valor">{formatColones(totales.totalFiado)}</span>
         </div>
         <div className="tarjeta-resumen">
@@ -100,7 +106,7 @@ export default function DailySummary({ clientes, transacciones, perfiles }) {
           <span className="tarjeta-resumen-valor">{formatColones(totales.porMetodo.tarjeta)}</span>
         </div>
         <div className="tarjeta-resumen">
-          <span className="tarjeta-resumen-label">Sinpe</span>
+          <span className="tarjeta-resumen-label">SINPE</span>
           <span className="tarjeta-resumen-valor">{formatColones(totales.porMetodo.sinpe)}</span>
         </div>
       </div>

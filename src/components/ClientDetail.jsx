@@ -17,7 +17,7 @@ import ClientStats from './ClientStats'
 
 const LIMITE_DEFAULT = 50000
 
-export default function ClientDetail({ clienteId, cliente, transacciones, perfilActivo, perfiles, onVolver }) {
+export default function ClientDetail({ clienteId, cliente, transacciones, perfilActivo, perfiles, onVolver, onAviso }) {
   const [modal, setModal] = useState(null) // 'cargo' | 'pago' | null
   const [editando, setEditando] = useState(null) // [id, transaccion] o null
   const [editandoCliente, setEditandoCliente] = useState(false)
@@ -48,9 +48,11 @@ export default function ClientDetail({ clienteId, cliente, transacciones, perfil
     }
   }
 
-  function guardarLimite() {
-    update(ref(db, `clientes/${clienteId}`), { limite: Number(nuevoLimite) || LIMITE_DEFAULT })
+  async function guardarLimite() {
+    const limiteFinal = Number(nuevoLimite) || LIMITE_DEFAULT
+    await update(ref(db, `clientes/${clienteId}`), { limite: limiteFinal })
     setEditandoLimite(false)
+    onAviso?.(`Límite actualizado a ${formatColones(limiteFinal)}.`)
   }
 
   return (
@@ -98,19 +100,20 @@ export default function ClientDetail({ clienteId, cliente, transacciones, perfil
             <>
               <input
                 className="campo-input campo-monto campo-limite-inline"
+                aria-label="Nuevo límite de crédito en colones"
                 type="number"
                 value={nuevoLimite}
                 onChange={(e) => setNuevoLimite(e.target.value)}
               />
-              <button className="btn-link" onClick={guardarLimite}>
-                Guardar
+              <button className="btn-link" type="button" onClick={guardarLimite}>
+                Guardar límite
               </button>
-              <button className="btn-link" onClick={() => setEditandoLimite(false)}>
+              <button className="btn-link" type="button" onClick={() => setEditandoLimite(false)}>
                 Cancelar
               </button>
             </>
           ) : (
-            <button className="btn-link" onClick={() => setEditandoLimite(true)}>
+            <button className="btn-link" type="button" onClick={() => setEditandoLimite(true)}>
               Límite: {formatColones(limite)} (editar)
             </button>
           )}
@@ -135,18 +138,18 @@ export default function ClientDetail({ clienteId, cliente, transacciones, perfil
         </button>
       </div>
 
-      <div className="acciones-cliente">
-        <button className="btn-secundario" type="button" onClick={() => window.print()}>
-          Imprimir
+      <div className="acciones-cliente acciones-cliente-utilidades">
+        <button className="btn-utilidad" type="button" onClick={() => window.print()}>
+          Imprimir estado
         </button>
-        <button className="btn-secundario" type="button" onClick={handleCopiar}>
+        <button className="btn-utilidad" type="button" onClick={handleCopiar}>
           {copiado ? 'Copiado ✓' : 'Copiar para WhatsApp'}
         </button>
       </div>
 
       <h3 className="subtitulo-historial">Historial</h3>
       <div className="lista-historial">
-        {historial.length === 0 && <p className="texto-vacio">Todavía no hay movimientos.</p>}
+        {historial.length === 0 && <p className="texto-vacio">Este cliente no tiene compras ni pagos registrados.</p>}
         {historial.map(([id, t]) => (
           <button key={id} className="fila-historial" onClick={() => setEditando([id, t])}>
             <div className="fila-historial-info">
@@ -177,6 +180,7 @@ export default function ClientDetail({ clienteId, cliente, transacciones, perfil
           deudaActual={deuda}
           limite={limite}
           onCerrar={() => setModal(null)}
+          onAviso={onAviso}
         />
       )}
       {modal === 'pago' && (
@@ -188,6 +192,7 @@ export default function ClientDetail({ clienteId, cliente, transacciones, perfil
           perfiles={perfiles}
           onCerrar={() => setModal(null)}
           onCerradoDefinitivo={onVolver}
+          onAviso={onAviso}
         />
       )}
       {editando && (
@@ -202,6 +207,7 @@ export default function ClientDetail({ clienteId, cliente, transacciones, perfil
           limite={limite}
           onCerrar={() => setEditando(null)}
           onCerradoDefinitivo={onVolver}
+          onAviso={onAviso}
         />
       )}
       {editandoCliente && (
@@ -211,6 +217,7 @@ export default function ClientDetail({ clienteId, cliente, transacciones, perfil
           deuda={deuda}
           onCerrar={() => setEditandoCliente(false)}
           onEliminado={onVolver}
+          onAviso={onAviso}
         />
       )}
 

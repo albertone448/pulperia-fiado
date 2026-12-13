@@ -3,13 +3,13 @@
 const TIMEZONE = 'America/Costa_Rica'
 
 // Recibe un timestamp (milisegundos, lo que da Date.now()) y devuelve
-// un texto tipo "18 jul 2026, 2:45 p.m."
+// un texto tipo "18/07/2026, 2:45 p.m."
 export function formatFechaHora(timestamp) {
   const fecha = new Date(timestamp)
   const fechaTexto = fecha.toLocaleDateString('es-CR', {
     timeZone: TIMEZONE,
     day: '2-digit',
-    month: 'short',
+    month: '2-digit',
     year: 'numeric',
   })
   const horaTexto = fecha.toLocaleTimeString('es-CR', {

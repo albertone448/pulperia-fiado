@@ -80,9 +80,10 @@ export default function Statistics({ clientes, transacciones, onAbrirCliente }) 
       <ResumenSemanal clientes={clientes} transacciones={transacciones} />
 
       <div className="selector-criterio">
-        <label className="campo-label">Ordenar por</label>
+        <label className="campo-label" htmlFor="estadisticas-criterio">Ordenar lista por</label>
         <div className="selector-criterio-fila">
           <select
+            id="estadisticas-criterio"
             className="campo-input campo-select campo-select-ancho"
             value={criterioId}
             onChange={(e) => setCriterioId(e.target.value)}
@@ -97,9 +98,8 @@ export default function Statistics({ clientes, transacciones, onAbrirCliente }) 
             className="btn-orden"
             type="button"
             onClick={() => setOrden((o) => (o === 'desc' ? 'asc' : 'desc'))}
-            title={orden === 'desc' ? 'De más a menos días' : 'De menos a más días'}
           >
-            {orden === 'desc' ? '↓' : '↑'}
+            {orden === 'desc' ? '↓ Mayor a menor' : '↑ Menor a mayor'}
           </button>
         </div>
       </div>

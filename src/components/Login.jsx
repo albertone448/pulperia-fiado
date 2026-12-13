@@ -15,7 +15,7 @@ export default function Login() {
     try {
       await signInWithEmailAndPassword(auth, correo.trim(), clave)
     } catch (err) {
-      setError('Correo o contraseña incorrectos.')
+      setError('El correo o la contraseña no coinciden. Revisá los datos e intentá de nuevo.')
     }
     setCargando(false)
   }
@@ -26,8 +26,9 @@ export default function Login() {
         <h1 className="tarjeta-login-titulo">Minisúper El Puente</h1>
         <p className="tarjeta-login-sub">Sistema de fiado</p>
 
-        <label className="campo-label">Correo</label>
+        <label className="campo-label" htmlFor="login-correo">Correo electrónico</label>
         <input
+          id="login-correo"
           className="campo-input"
           type="email"
           value={correo}
@@ -36,8 +37,9 @@ export default function Login() {
           autoFocus
         />
 
-        <label className="campo-label">Contraseña</label>
+        <label className="campo-label" htmlFor="login-clave">Contraseña</label>
         <input
+          id="login-clave"
           className="campo-input"
           type="password"
           value={clave}
@@ -45,10 +47,10 @@ export default function Login() {
           required
         />
 
-        {error && <p className="mensaje-error">{error}</p>}
+        {error && <p className="mensaje-error" role="alert">{error}</p>}
 
         <button className="btn-primario" type="submit" disabled={cargando}>
-          {cargando ? 'Entrando...' : 'Entrar'}
+          {cargando ? 'Entrando...' : 'Entrar al sistema'}
         </button>
       </form>
     </div>

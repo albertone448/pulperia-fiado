@@ -26,32 +26,34 @@ export default function ResumenSemanal({ clientes, transacciones }) {
   return (
     <div className="resumen-semanal">
       <h3 className="subtitulo-historial">Por semana</h3>
-      <table className="tabla-semanas">
-        <thead>
-          <tr>
-            <th>Semana</th>
-            <th>Fiado</th>
-            <th>Pagado</th>
-            <th>Diferencia</th>
-          </tr>
-        </thead>
-        <tbody>
-          {semanas.map((s) => (
-            <tr key={s.inicio} className={s.enCurso ? 'semana-en-curso' : undefined}>
-              <td>
-                {etiquetaSemana(s.inicio, s.fin)}
-                {s.enCurso && <span className="semana-etiqueta">en curso</span>}
-              </td>
-              <td>{formatColones(s.fiado)}</td>
-              <td>{formatColones(s.pagado)}</td>
-              <td className={s.diferencia > 0 ? 'monto-cargo' : s.diferencia < 0 ? 'monto-pago' : undefined}>
-                {s.diferencia > 0 ? '+' : s.diferencia < 0 ? '-' : ''}
-                {formatColones(Math.abs(s.diferencia))}
-              </td>
+      <div className="tabla-semanas-wrap">
+        <table className="tabla-semanas">
+          <thead>
+            <tr>
+              <th>Semana</th>
+              <th>Fiado</th>
+              <th>Pagado</th>
+              <th>Diferencia</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {semanas.map((s) => (
+              <tr key={s.inicio} className={s.enCurso ? 'semana-en-curso' : undefined}>
+                <td>
+                  {etiquetaSemana(s.inicio, s.fin)}
+                  {s.enCurso && <span className="semana-etiqueta">en curso</span>}
+                </td>
+                <td className="col-monto">{formatColones(s.fiado)}</td>
+                <td className="col-monto">{formatColones(s.pagado)}</td>
+                <td className={`col-monto ${s.diferencia > 0 ? 'monto-cargo' : s.diferencia < 0 ? 'monto-pago' : ''}`}>
+                  {s.diferencia > 0 ? '+' : s.diferencia < 0 ? '-' : ''}
+                  {formatColones(Math.abs(s.diferencia))}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
       <p className="texto-trazabilidad">
         La semana pasada, a esta misma altura: fiado {formatColones(mismaAltura.fiado)}, pagado{' '}
         {formatColones(mismaAltura.pagado)}. La diferencia es cuánto creció (+) o bajó (-) la deuda total. No incluye

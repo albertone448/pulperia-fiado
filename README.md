@@ -99,4 +99,5 @@ Las variables del servicio local (`FIREBASE_DATABASE_URL`, `FIREBASE_CREDENTIALS
 | [CI/CD y despliegue](./docs/ci-cd-and-deployment.md) | Ramas, Pull Requests, GitHub Actions, Vercel, respaldos de Firebase y actualización local con PM2. |
 | [Decisiones de arquitectura (ADR)](./docs/architecture-decisions.md) | Registro estructurado de las decisiones técnicas clave del repositorio. |
 | [Runbook y solución de problemas](./docs/runbook-and-troubleshooting.md) | Diagnóstico operativo de errores de Firebase, Vite/Vercel, impresión térmica, XML y Baileys 7. |
+| [Auditoría visual y de accesibilidad (UI)](./docs/auditoria-ui.md) | Hallazgos de legibilidad, contraste, formularios y accesibilidad para el público del negocio. |
 | [Notificador local (`notificaciones-fiado`)](./notificaciones-fiado/README.md) | Manual operativo de instalación en Windows, PM2, SMTP y reinicio de sesión de WhatsApp. |
