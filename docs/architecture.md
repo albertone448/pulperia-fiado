@@ -67,6 +67,7 @@ La SPA no utiliza router externo ni gestor de estado global externo; `src/App.js
 | `src/utils/productos.js` | Normalización de búsqueda, parseo XML (`PosItem` con `xsi:type="Product"`), planificación diferencial de importación y formateo de unidades en etiquetas. |
 | `src/utils/dateUtils.js` | Formateo de fechas y moneda (`₡`) anclado a `America/Costa_Rica` (UTC-6 sin horario de verano). |
 | `src/utils/ticket.js` | Generación de tiquetes de texto de 42 columnas para impresora térmica de 80 mm y copia en bloques de código para WhatsApp. |
+| `src/utils/comprobanteImagen.js` | Generación de comprobantes de estado de cuenta de cliente en formato PNG (HTML5 Canvas 2D, escala 2x, paginado cada 20 movimientos) para compartir, copiar al portapapeles o descargar hacia WhatsApp. |
 
 ## Servicio local de notificaciones (`notificaciones-fiado/`)
 
