@@ -65,11 +65,7 @@ export default function ClientDetail({ clienteId, cliente, transacciones, perfil
       if (resultado.modo === 'copiado') {
         onAviso?.('Imagen copiada. Pegala en WhatsApp con Ctrl + V.')
       } else if (resultado.modo === 'descargado') {
-        onAviso?.(
-          resultado.paginas === 1
-            ? 'Imagen descargada para enviar por WhatsApp.'
-            : `Se descargaron ${resultado.paginas} imágenes del estado de cuenta (páginas 1 a ${resultado.paginas}).`
-        )
+        onAviso?.('Imagen descargada para enviar por WhatsApp.')
       } else if (resultado.modo === 'compartido') {
         onAviso?.('Imagen del estado de cuenta compartida.')
       }

@@ -14,7 +14,7 @@ En una pulpería de barrio, llevar el fiado en papel dificulta auditar quién an
 - **Límite de crédito con margen del 5%:** alerta informativa entre el límite y `límite + 5%`; bloqueo estricto por encima del margen.
 - **Trazabilidad con perfiles por PIN:** inicio de sesión único de la tienda en Firebase Auth + perfiles internos (nombre y PIN de 4 dígitos) con cierre automático de perfil tras 5 minutos de inactividad.
 - **Resumen del día y estadísticas:** cuadre de caja diario por método de pago, rankings de cuentas con deuda, resumen semanal de las últimas 8 semanas (lunes a domingo en hora de Costa Rica) y métricas individuales por cliente (incluyendo saldo mínimo de 30 días y 3 meses).
-- **Impresión térmica y WhatsApp:** tiquetes de 42 columnas (impresora de 80 mm), copia formateada en texto y generación de estado de cuenta de cliente en imagen PNG (paginada automáticamente si supera 20 movimientos) para enviar por WhatsApp.
+- **Impresión térmica y WhatsApp:** tiquetes de 42 columnas (impresora de 80 mm), copia formateada en texto y generación de estado de cuenta de cliente en una sola imagen PNG (adaptable a 1, 2 o 3 columnas según cantidad de movimientos) para enviar por WhatsApp.
 - **Etiquetas de precio:** catálogo en `/productos` con carga diferida, importación XML desde el sistema POS (doble nombre: sistema vs. público), lector de códigos de barras, cola de pendientes e impresión en formato de 71.5 mm.
 - **Notificaciones automáticas ([`notificaciones-fiado/`](./notificaciones-fiado/README.md)):** servicio Node.js independiente ejecutado en la PC local del súper bajo PM2 que envía recibos y recordatorios semanales por WhatsApp (Baileys 7) y correo SMTP.
 
