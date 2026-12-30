@@ -77,7 +77,7 @@ La SPA no utiliza router externo ni gestor de estado global externo; `src/App.js
 - Carga `@whiskeysockets/baileys` v7 de forma dinámica (`await import(...)`) desde CommonJS, consulta la versión vigente de WhatsApp Web con `fetchLatestBaileysVersion()` y guarda credenciales de sesión en `./auth_info`.
 - Al abrir conexión con WhatsApp (`connection === 'open'`):
   1. Registra un listener `child_added` en `/transacciones` con `.orderByChild('timestamp').startAt(Date.now())` para notificar únicamente movimientos nuevos posteriores al arranque.
-  2. Ejecuta `revisarRecordatorioSemanal()` al iniciar y luego cada hora (`setInterval`), enviando un único recordatorio por ciclo semanal a clientes con deuda `> 0` y guardando la clave del ciclo en `/configuracion/recordatorioSemanal/ultimoEnviado`.
+  2. Ejecuta `revisarRecordatorioSemanal()` al iniciar y luego cada hora (`setInterval`), enviando un único recordatorio por ciclo semanal a clientes con deuda `> 0` y guardando la clave del ciclo en `/configuracion/recordatorioSemanal/ultimoEnviado`. Por WhatsApp genera una **imagen PNG** en memoria mediante `notificaciones-fiado/comprobanteImagen.js` (`@napi-rs/canvas`), con pausa de `2500 ms` entre clientes y respaldo automático a texto plano si falla el envío de imagen; las notificaciones individuales de compras y pagos permanecen en texto plano.
   3. Envía un aviso de arranque opcional a `NUMERO_AVISO_INICIO`.
 - Si la conexión de WhatsApp se cierra por un motivo distinto a `DisconnectReason.loggedOut`, espera `5000 ms` antes de reconectar para evitar bucles agresivos de memoria.
 

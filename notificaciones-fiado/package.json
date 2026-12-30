@@ -4,9 +4,11 @@
   "version": "1.0.0",
   "type": "commonjs",
   "scripts": {
-    "start": "node index.js"
+    "start": "node index.js",
+    "prueba-imagen": "node probar-imagen.js"
   },
   "dependencies": {
+    "@napi-rs/canvas": "^1.2.1",
     "@whiskeysockets/baileys": "^7.2.0",
     "dotenv": "^16.4.5",
     "firebase-admin": "^12.4.0",

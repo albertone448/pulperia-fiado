@@ -16,7 +16,7 @@ En una pulpería de barrio, llevar el fiado en papel dificulta auditar quién an
 - **Resumen del día y estadísticas:** cuadre de caja diario por método de pago, rankings de cuentas con deuda, resumen semanal de las últimas 8 semanas (lunes a domingo en hora de Costa Rica) y métricas individuales por cliente (incluyendo saldo mínimo de 30 días y 3 meses).
 - **Impresión térmica y WhatsApp:** tiquetes de 42 columnas (impresora de 80 mm), copia formateada en texto y generación de estado de cuenta de cliente en una sola imagen PNG (adaptable a 1, 2 o 3 columnas según cantidad de movimientos) para enviar por WhatsApp.
 - **Etiquetas de precio:** catálogo en `/productos` con carga diferida, importación XML desde el sistema POS (doble nombre: sistema vs. público), lector de códigos de barras, cola de pendientes e impresión en formato de 71.5 mm.
-- **Notificaciones automáticas ([`notificaciones-fiado/`](./notificaciones-fiado/README.md)):** servicio Node.js independiente ejecutado en la PC local del súper bajo PM2 que envía recibos y recordatorios semanales por WhatsApp (Baileys 7) y correo SMTP.
+- **Notificaciones automáticas ([`notificaciones-fiado/`](./notificaciones-fiado/README.md)):** servicio Node.js independiente ejecutado en la PC local del súper bajo PM2 que envía recibos puntuales (texto plano) y recordatorios semanales en imagen PNG por WhatsApp (Baileys 7 + `@napi-rs/canvas`) y correo SMTP.
 
 ## Stack tecnológico
 

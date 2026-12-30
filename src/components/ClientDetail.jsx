@@ -170,11 +170,6 @@ export default function ClientDetail({ clienteId, cliente, transacciones, perfil
         <button className="btn-utilidad" type="button" onClick={() => window.print()}>
           Imprimir estado
         </button>
-        <button className="btn-utilidad" type="button" onClick={handleCopiar}>
-          {copiado ? 'Copiado ✓' : 'Copiar para WhatsApp'}
-        </button>
-      </div>
-      <div className="acciones-cliente acciones-cliente-utilidades">
         <button
           className="btn-utilidad"
           type="button"
@@ -182,6 +177,11 @@ export default function ClientDetail({ clienteId, cliente, transacciones, perfil
           disabled={generandoImagen}
         >
           {generandoImagen ? 'Generando imagen...' : 'Imagen para WhatsApp'}
+        </button>
+      </div>
+      <div className="accion-respaldo-texto">
+        <button className="btn-link btn-respaldo-texto" type="button" onClick={handleCopiar}>
+          {copiado ? 'Texto copiado ✓' : 'Copiar como texto (respaldo)'}
         </button>
       </div>
 
