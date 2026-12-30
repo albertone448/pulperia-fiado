@@ -116,6 +116,35 @@ async function ultimasTransacciones(clienteId, cantidad) {
   return conSaldo.slice(-cantidad)
 }
 
+// Calcula el estado de cuenta completo de un cliente (igual que la app web):
+// saldo actual, última vez que la cuenta quedó en <= 0 y todos los movimientos
+// posteriores ordenados del más reciente al más antiguo con saldo acumulado.
+async function obtenerEstadoCuentaCliente(clienteId) {
+  const snap = await db.ref('transacciones').orderByChild('clienteId').equalTo(clienteId).once('value')
+  const lista = []
+  snap.forEach((child) => {
+    const t = child.val()
+    if (t.tipo === 'cargo' || t.tipo === 'pago') lista.push(t)
+  })
+  lista.sort((a, b) => a.timestamp - b.timestamp)
+
+  let saldo = 0
+  let ultimoCero = null
+  const conSaldo = lista.map((t) => {
+    if (t.tipo === 'cargo') saldo += Number(t.monto) || 0
+    if (t.tipo === 'pago') saldo -= Number(t.monto) || 0
+    if (saldo <= 0) ultimoCero = t.timestamp
+    return { ...t, saldoDespues: saldo }
+  })
+
+  const posteriores = ultimoCero ? conSaldo.filter((t) => t.timestamp > ultimoCero) : conSaldo
+  return {
+    saldo,
+    ultimoCero,
+    movimientos: [...posteriores].reverse(),
+  }
+}
+
 // ---------- Mensajes: recibo por transacción ----------
 
 function asuntoCorreoTransaccion(tipo) {
@@ -242,6 +271,7 @@ function htmlRecordatorioSemanal(nombre, movimientos, saldo) {
 let sock = null
 let baileys = null
 let escuchando = false // evita registrar el listener de Firebase más de una vez si se reconecta
+let escuchandoSolicitudes = false
 let avisoInicioEnviado = false // evita mandar el aviso de arranque más de una vez por corrida
 
 const ESPERA_RECONEXION_MS = 5000
@@ -301,6 +331,7 @@ async function iniciarWhatsApp() {
     } else if (connection === 'open') {
       console.log('Conectado a WhatsApp correctamente.')
       escucharTransacciones()
+      escucharSolicitudesEnvio()
       iniciarRecordatorioSemanal()
       avisarInicio()
     }
@@ -396,6 +427,106 @@ function escucharTransacciones() {
         // notificacion, se anota en la consola pero el programa sigue
         // funcionando normal.
         console.error('No se pudo procesar una notificación (no pasa nada, se sigue funcionando):', error.message)
+      }
+    })
+}
+
+// ---------- Solicitudes de envío bajo demanda desde la web ----------
+
+// Si la compu estuvo apagada, cualquier solicitud más vieja que esto expira y no se envía.
+const EXPIRACION_SOLICITUD_MS = 2 * 60 * 1000
+const RETENCION_SOLICITUDES_MS = 24 * 60 * 60 * 1000
+
+async function limpiarSolicitudesViejas() {
+  try {
+    const limite = Date.now() - RETENCION_SOLICITUDES_MS
+    const snap = await db.ref('solicitudesEnvio').orderByChild('creadoEn').endAt(limite).once('value')
+    const borrados = {}
+    snap.forEach((child) => {
+      borrados[child.key] = null
+    })
+    if (Object.keys(borrados).length > 0) {
+      await db.ref('solicitudesEnvio').update(borrados)
+    }
+  } catch {
+    // Limpieza no crítica; se intenta de nuevo en el próximo arranque.
+  }
+}
+
+function escucharSolicitudesEnvio() {
+  if (escuchandoSolicitudes) return
+  escuchandoSolicitudes = true
+
+  limpiarSolicitudesViejas()
+  const desde = Date.now() - EXPIRACION_SOLICITUD_MS
+  console.log('Escuchando solicitudes de envío de estado de cuenta desde la web...')
+
+  db.ref('solicitudesEnvio')
+    .orderByChild('creadoEn')
+    .startAt(desde)
+    .on('child_added', async (snapshot) => {
+      try {
+        const sol = snapshot.val()
+        if (!sol || sol.estado !== 'pendiente' || sol.tipo !== 'estado_cuenta' || !sol.clienteId) return
+
+        // Si ya expiró (por ejemplo la compu se encendió tarde), se marca y no se envía.
+        if (Date.now() - (sol.creadoEn || 0) > EXPIRACION_SOLICITUD_MS) {
+          await snapshot.ref.update({ estado: 'expirado' })
+          return
+        }
+
+        // Transacción atómica para evitar duplicados si el evento entra dos veces.
+        const resultadoTx = await snapshot.ref.transaction((actual) => {
+          if (!actual || actual.estado !== 'pendiente') return
+          return { ...actual, estado: 'procesando', procesandoEn: Date.now() }
+        })
+        if (!resultadoTx.committed) return
+
+        const clienteSnap = await db.ref('clientes/' + sol.clienteId).once('value')
+        const cliente = clienteSnap.val()
+        if (!cliente) {
+          await snapshot.ref.update({ estado: 'error', error: 'No se encontró el cliente.' })
+          return
+        }
+
+        const numero = normalizarTelefono(cliente.telefono)
+        if (!numero) {
+          await snapshot.ref.update({
+            estado: 'error',
+            error: 'El cliente no tiene un número de teléfono válido (8 dígitos).',
+          })
+          return
+        }
+
+        const { saldo, ultimoCero, movimientos } = await obtenerEstadoCuentaCliente(sol.clienteId)
+        const imagen = generarImagenRecordatorio({
+          nombre: cliente.nombre,
+          telefono: cliente.telefono,
+          saldo,
+          limite: cliente.esporadico ? null : cliente.limite,
+          movimientos,
+          ultimoCero,
+          subtitulo: 'Estado de cuenta',
+          mostrarUltimoCero: true,
+        })
+
+        await sock.sendMessage(numero + '@s.whatsapp.net', {
+          image: imagen,
+          caption: `Estado de cuenta - Minisúper El Puente (${cliente.nombre})`,
+        })
+
+        await snapshot.ref.update({ estado: 'enviado', enviadoEn: Date.now() })
+        console.log(`Estado de cuenta (imagen) enviado por solicitud web a ${cliente.nombre} (${numero})`)
+      } catch (error) {
+        console.error('Error al procesar solicitud de envío:', motivoError(error))
+        try {
+          await snapshot.ref.update({
+            estado: 'error',
+            error: 'No se pudo enviar el mensaje por WhatsApp. Intentá de nuevo.',
+          })
+        } catch {
+          // Si falla actualizar el estado, la web igualmente corta por timeout.
+        }
       }
     })
 }

@@ -95,7 +95,16 @@ function cantidadColumnasPara(totalMovimientos) {
 // Genera un Buffer PNG con la misma estructura visual del comprobante web.
 // `movimientos` llega ordenado de más reciente a más viejo, cada elemento con:
 // { tipo, monto, descripcion, timestamp, saldoDespues }
-function generarImagenRecordatorio({ nombre, telefono, saldo, limite, movimientos = [], subtitulo = 'Recordatorio semanal' }) {
+function generarImagenRecordatorio({
+  nombre,
+  telefono,
+  saldo,
+  limite,
+  movimientos = [],
+  subtitulo = 'Recordatorio semanal',
+  ultimoCero = null,
+  mostrarUltimoCero = false,
+}) {
   const columnas = cantidadColumnasPara(movimientos.length)
   const anchoColumna = columnas === 1 ? 688 : columnas === 2 ? 580 : 540
   const anchoTotal = MARGEN_X * 2 + anchoColumna * columnas + SEPARACION_COL * (columnas - 1)
@@ -130,7 +139,7 @@ function generarImagenRecordatorio({ nombre, telefono, saldo, limite, movimiento
       : Math.max(...columnasMedidas.map((col) => col.reduce((acc, f) => acc + f.altoFila, 0)))
 
   const altoHeader = 92
-  const altoResumen = 122
+  const altoResumen = mostrarUltimoCero && ultimoCero ? 156 : 122
   const altoTituloHistorial = 32
   const altoCabeceraCol = 34
   const altoPie = 60
@@ -162,11 +171,10 @@ function generarImagenRecordatorio({ nombre, telefono, saldo, limite, movimiento
     ctx.textAlign = 'right'
     ctx.fillStyle = '#e5d9f7'
     ctx.font = `500 15px ${FONT_SANS}`
-    ctx.fillText(
-      `Últimos ${movimientos.length} ${movimientos.length === 1 ? 'movimiento' : 'movimientos'}`,
-      anchoTotal - MARGEN_X,
-      38
-    )
+    const textoCantidad = mostrarUltimoCero
+      ? `${movimientos.length} ${movimientos.length === 1 ? 'movimiento' : 'movimientos'}`
+      : `Últimos ${movimientos.length} ${movimientos.length === 1 ? 'movimiento' : 'movimientos'}`
+    ctx.fillText(textoCantidad, anchoTotal - MARGEN_X, 38)
     ctx.textAlign = 'left'
   }
 
@@ -186,12 +194,20 @@ function generarImagenRecordatorio({ nombre, telefono, saldo, limite, movimiento
   ctx.fillStyle = COLORES.texto
   ctx.font = `700 24px ${FONT_SANS}`
   const lineasNombre = dividirLineas(ctx, nombre, anchoContenido - 260)
-  ctx.fillText(lineasNombre[0], xIzq, y + 20)
+  ctx.fillText(lineasNombre[0], xIzq, y + 18)
 
+  let yMeta = y + 52
   if (telefono) {
     ctx.fillStyle = COLORES.textoSuave
     ctx.font = `500 16px ${FONT_SANS}`
-    ctx.fillText(`Tel: ${telefono}`, xIzq, y + 54)
+    ctx.fillText(`Tel: ${telefono}`, xIzq, yMeta)
+    yMeta += 24
+  }
+  if (mostrarUltimoCero && ultimoCero) {
+    ctx.fillStyle = COLORES.textoSuave
+    ctx.font = `500 15px ${FONT_SANS}`
+    ctx.fillText(`Cuenta en cero el ${formatFechaHora(ultimoCero)}`, xIzq, yMeta + 4)
+    ctx.fillText('(se muestran solo los movimientos posteriores)', xIzq, yMeta + 26)
   }
 
   const excedido = typeof limite === 'number' && limite > 0 && saldo > limite
@@ -209,10 +225,11 @@ function generarImagenRecordatorio({ nombre, telefono, saldo, limite, movimiento
   y += altoResumen + 22
   ctx.fillStyle = COLORES.texto
   ctx.font = `700 15px ${FONT_SANS}`
+  const prefijoHistorial = mostrarUltimoCero ? 'HISTORIAL' : 'ÚLTIMOS MOVIMIENTOS'
   ctx.fillText(
     columnas === 1
-      ? 'ÚLTIMOS MOVIMIENTOS (MÁS RECIENTE PRIMERO)'
-      : 'ÚLTIMOS MOVIMIENTOS (MÁS RECIENTE PRIMERO, DE IZQUIERDA A DERECHA)',
+      ? `${prefijoHistorial} (MÁS RECIENTE PRIMERO)`
+      : `${prefijoHistorial} (MÁS RECIENTE PRIMERO, DE IZQUIERDA A DERECHA)`,
     MARGEN_X,
     y + 4
   )

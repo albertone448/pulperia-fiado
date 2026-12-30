@@ -809,6 +809,8 @@ a:focus-visible {
 .accion-respaldo-texto {
   display: flex;
   justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 12px;
   margin-top: 2px;
 }
 

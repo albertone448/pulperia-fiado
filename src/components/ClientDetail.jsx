@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { ref, update } from 'firebase/database'
+import { useEffect, useRef, useState } from 'react'
+import { ref, push, update, onValue } from 'firebase/database'
 import { db } from '../firebase'
 import {
   calcularDeuda,
@@ -17,6 +17,7 @@ import EditClientModal from './EditClientModal'
 import ClientStats from './ClientStats'
 
 const LIMITE_DEFAULT = 50000
+const TIMEOUT_ENVIO_MS = 15000
 
 export default function ClientDetail({ clienteId, cliente, transacciones, perfilActivo, perfiles, onVolver, onAviso }) {
   const [modal, setModal] = useState(null) // 'cargo' | 'pago' | null
@@ -26,6 +27,24 @@ export default function ClientDetail({ clienteId, cliente, transacciones, perfil
   const [nuevoLimite, setNuevoLimite] = useState(String(cliente.limite ?? LIMITE_DEFAULT))
   const [copiado, setCopiado] = useState(false)
   const [generandoImagen, setGenerandoImagen] = useState(false)
+  const [enviandoWhatsapp, setEnviandoWhatsapp] = useState(false)
+  const [errorEnvio, setErrorEnvio] = useState('')
+
+  const unsubEnvioRef = useRef(null)
+  const timerEnvioRef = useRef(null)
+
+  function limpiarSeguimientoEnvio() {
+    if (unsubEnvioRef.current) {
+      unsubEnvioRef.current()
+      unsubEnvioRef.current = null
+    }
+    if (timerEnvioRef.current) {
+      clearTimeout(timerEnvioRef.current)
+      timerEnvioRef.current = null
+    }
+  }
+
+  useEffect(() => () => limpiarSeguimientoEnvio(), [])
 
   const deuda = calcularDeuda(transacciones, clienteId)
   const limite = cliente.limite ?? LIMITE_DEFAULT
@@ -73,6 +92,60 @@ export default function ClientDetail({ clienteId, cliente, transacciones, perfil
       onAviso?.('No se pudo generar la imagen. Probá con "Copiar para WhatsApp".')
     } finally {
       setGenerandoImagen(false)
+    }
+  }
+
+  async function handleEnviarWhatsApp() {
+    if (enviandoWhatsapp) return
+    setErrorEnvio('')
+
+    if (!cliente.telefono || !cliente.telefono.trim()) {
+      setErrorEnvio('Este cliente no tiene teléfono registrado. Agregalo en "Editar datos del cliente".')
+      return
+    }
+
+    setEnviandoWhatsapp(true)
+    limpiarSeguimientoEnvio()
+
+    try {
+      const solicitudRef = push(ref(db, 'solicitudesEnvio'))
+      await update(solicitudRef, {
+        clienteId,
+        tipo: 'estado_cuenta',
+        estado: 'pendiente',
+        creadoEn: Date.now(),
+        solicitadoPor: perfiles[perfilActivo]?.nombre || '',
+      })
+
+      timerEnvioRef.current = setTimeout(() => {
+        limpiarSeguimientoEnvio()
+        setEnviandoWhatsapp(false)
+        setErrorEnvio(
+          'La computadora del súper no respondió. Revisá que esté encendida o usá "Copiar imagen" abajo.'
+        )
+      }, TIMEOUT_ENVIO_MS)
+
+      unsubEnvioRef.current = onValue(solicitudRef, (snap) => {
+        const val = snap.val()
+        if (!val) return
+        if (val.estado === 'enviado') {
+          limpiarSeguimientoEnvio()
+          setEnviandoWhatsapp(false)
+          onAviso?.(`Estado de cuenta enviado por WhatsApp a ${cliente.nombre} ✓`)
+        } else if (val.estado === 'error') {
+          limpiarSeguimientoEnvio()
+          setEnviandoWhatsapp(false)
+          setErrorEnvio(val.error || 'No se pudo enviar el estado de cuenta por WhatsApp.')
+        } else if (val.estado === 'expirado') {
+          limpiarSeguimientoEnvio()
+          setEnviandoWhatsapp(false)
+          setErrorEnvio('La solicitud expiró. Intentá de nuevo.')
+        }
+      })
+    } catch {
+      limpiarSeguimientoEnvio()
+      setEnviandoWhatsapp(false)
+      setErrorEnvio('No se pudo crear la solicitud. Revisá la conexión e intentá de nuevo.')
     }
   }
 
@@ -173,15 +246,24 @@ export default function ClientDetail({ clienteId, cliente, transacciones, perfil
         <button
           className="btn-utilidad"
           type="button"
+          onClick={handleEnviarWhatsApp}
+          disabled={enviandoWhatsapp}
+        >
+          {enviandoWhatsapp ? 'Enviando por WhatsApp...' : 'Enviar por WhatsApp'}
+        </button>
+      </div>
+      {errorEnvio && <p className="mensaje-error" role="alert">{errorEnvio}</p>}
+      <div className="accion-respaldo-texto">
+        <button
+          className="btn-link btn-respaldo-texto"
+          type="button"
           onClick={handleImagenWhatsApp}
           disabled={generandoImagen}
         >
-          {generandoImagen ? 'Generando imagen...' : 'Imagen para WhatsApp'}
+          {generandoImagen ? 'Generando imagen...' : 'Copiar imagen'}
         </button>
-      </div>
-      <div className="accion-respaldo-texto">
         <button className="btn-link btn-respaldo-texto" type="button" onClick={handleCopiar}>
-          {copiado ? 'Texto copiado ✓' : 'Copiar como texto (respaldo)'}
+          {copiado ? 'Texto copiado ✓' : 'Copiar como texto'}
         </button>
       </div>
 

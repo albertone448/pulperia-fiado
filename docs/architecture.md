@@ -78,7 +78,8 @@ La SPA no utiliza router externo ni gestor de estado global externo; `src/App.js
 - Al abrir conexión con WhatsApp (`connection === 'open'`):
   1. Registra un listener `child_added` en `/transacciones` con `.orderByChild('timestamp').startAt(Date.now())` para notificar únicamente movimientos nuevos posteriores al arranque.
   2. Ejecuta `revisarRecordatorioSemanal()` al iniciar y luego cada hora (`setInterval`), enviando un único recordatorio por ciclo semanal a clientes con deuda `> 0` y guardando la clave del ciclo en `/configuracion/recordatorioSemanal/ultimoEnviado`. Por WhatsApp genera una **imagen PNG** en memoria mediante `notificaciones-fiado/comprobanteImagen.js` (`@napi-rs/canvas`), con pausa de `2500 ms` entre clientes y respaldo automático a texto plano si falla el envío de imagen; las notificaciones individuales de compras y pagos permanecen en texto plano.
-  3. Envía un aviso de arranque opcional a `NUMERO_AVISO_INICIO`.
+  3. Registra `escucharSolicitudesEnvio()` sobre `/solicitudesEnvio` para atender envíos bajo demanda desde la web (`Enviar por WhatsApp`): usa transacción atómica (`pendiente` -> `procesando`), expira solicitudes de más de 2 minutos (si la PC estaba apagada no las envía tarde), genera la imagen PNG del historial completo posterior al último cero y actualiza el estado a `enviado` o `error`.
+  4. Envía un aviso de arranque opcional a `NUMERO_AVISO_INICIO`.
 - Si la conexión de WhatsApp se cierra por un motivo distinto a `DisconnectReason.loggedOut`, espera `5000 ms` antes de reconectar para evitar bucles agresivos de memoria.
 
 ## Modelo de datos (Firebase Realtime Database)
@@ -90,6 +91,7 @@ La SPA no utiliza router externo ni gestor de estado global externo; `src/App.js
 | `/transacciones/{id}` | `push()` | `clienteId`, `tipo` (`cargo` \| `pago`), `monto`, `descripcion`, `metodos` (solo en `pago`: `[{ metodo, monto }]`), `perfilId`, `perfilNombre`, `timestamp`, metadatos de edición | SPA y `notificaciones-fiado` |
 | `/productos/{key}` | `s{Id}` (XML) o `push()` (manual) | `nombre` (sistema), `nombrePublico` (etiqueta), `precio`, `codigos` (array de dígitos <= 14), `idSistema`, `pendiente`, `impresoAlgunaVez`, `precioActualizadoEn`, `actualizadoPor`, `creado` | SPA (`Etiquetas.jsx`, `ImportarProductos.jsx`) |
 | `/configuracion/recordatorioSemanal` | fija | `ultimoEnviado` (`YYYY-MM-DD` del ciclo semanal enviado) | `notificaciones-fiado` |
+| `/solicitudesEnvio/{id}` | `push()` | `clienteId`, `tipo` (`estado_cuenta`), `estado` (`pendiente` \| `procesando` \| `enviado` \| `error` \| `expirado`), `creadoEn`, `solicitadoPor`, `enviadoEn`, `error` | SPA (`ClientDetail.jsx`) y `notificaciones-fiado` |
 
 ## Flujo de datos e integraciones externas
 
