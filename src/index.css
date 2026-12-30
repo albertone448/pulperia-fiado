@@ -806,6 +806,22 @@ a:focus-visible {
   margin-top: 10px;
 }
 
+.accion-respaldo-texto {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 2px;
+}
+
+.btn-respaldo-texto {
+  color: var(--color-texto-suave);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.btn-respaldo-texto:hover {
+  color: var(--color-morado-oscuro);
+}
+
 .acciones-cliente .btn-primario,
 .acciones-cliente .btn-secundario,
 .acciones-cliente .btn-utilidad {
