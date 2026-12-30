@@ -9,6 +9,7 @@ import {
 } from '../utils/deudas'
 import { formatColones, formatFechaHora } from '../utils/dateUtils'
 import { construirTicketCliente, copiarParaWhatsApp } from '../utils/ticket'
+import { compartirImagenCliente } from '../utils/comprobanteImagen'
 import NewChargeModal from './NewChargeModal'
 import NewPaymentModal from './NewPaymentModal'
 import EditTransactionModal from './EditTransactionModal'
@@ -24,6 +25,7 @@ export default function ClientDetail({ clienteId, cliente, transacciones, perfil
   const [editandoLimite, setEditandoLimite] = useState(false)
   const [nuevoLimite, setNuevoLimite] = useState(String(cliente.limite ?? LIMITE_DEFAULT))
   const [copiado, setCopiado] = useState(false)
+  const [generandoImagen, setGenerandoImagen] = useState(false)
 
   const deuda = calcularDeuda(transacciones, clienteId)
   const limite = cliente.limite ?? LIMITE_DEFAULT
@@ -45,6 +47,36 @@ export default function ClientDetail({ clienteId, cliente, transacciones, perfil
     if (ok) {
       setCopiado(true)
       setTimeout(() => setCopiado(false), 2000)
+    }
+  }
+
+  async function handleImagenWhatsApp() {
+    if (generandoImagen) return
+    setGenerandoImagen(true)
+    try {
+      const resultado = await compartirImagenCliente({
+        cliente,
+        deuda,
+        excedido,
+        historial,
+        ultimoCero: estadisticasCliente.ultimoCero,
+        saldos,
+      })
+      if (resultado.modo === 'copiado') {
+        onAviso?.('Imagen copiada. Pegala en WhatsApp con Ctrl + V.')
+      } else if (resultado.modo === 'descargado') {
+        onAviso?.(
+          resultado.paginas === 1
+            ? 'Imagen descargada para enviar por WhatsApp.'
+            : `Se descargaron ${resultado.paginas} imágenes del estado de cuenta (páginas 1 a ${resultado.paginas}).`
+        )
+      } else if (resultado.modo === 'compartido') {
+        onAviso?.('Imagen del estado de cuenta compartida.')
+      }
+    } catch {
+      onAviso?.('No se pudo generar la imagen. Probá con "Copiar para WhatsApp".')
+    } finally {
+      setGenerandoImagen(false)
     }
   }
 
@@ -144,6 +176,16 @@ export default function ClientDetail({ clienteId, cliente, transacciones, perfil
         </button>
         <button className="btn-utilidad" type="button" onClick={handleCopiar}>
           {copiado ? 'Copiado ✓' : 'Copiar para WhatsApp'}
+        </button>
+      </div>
+      <div className="acciones-cliente acciones-cliente-utilidades">
+        <button
+          className="btn-utilidad"
+          type="button"
+          onClick={handleImagenWhatsApp}
+          disabled={generandoImagen}
+        >
+          {generandoImagen ? 'Generando imagen...' : 'Imagen para WhatsApp'}
         </button>
       </div>
 
