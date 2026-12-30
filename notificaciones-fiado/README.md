@@ -19,7 +19,7 @@ Un cliente puede tener las dos activadas, una sola, o ninguna. Si tiene teléfon
 
 Cada compra o pago genera un recibo corto (cliente, fecha, monto y saldo pendiente), con el mismo contenido por WhatsApp y por correo, aunque con formato distinto: por WhatsApp sale en un bloque de texto alineado en columnas, y por correo sale con una cabecera de color y una tabla.
 
-Además, una vez por semana se manda un recordatorio de saldo pendiente a todo cliente que deba algo (sin importar si está suspendido o no), con el mismo formato de recibo, mostrando las últimas 5 transacciones y el saldo total. Si un cliente no debe nada, no recibe nada.
+Además, una vez por semana se manda un recordatorio de saldo pendiente a todo cliente que deba algo (sin importar si está suspendido o no), mostrando las últimas 5 transacciones y el saldo total. Por WhatsApp se envía como **imagen PNG** (con respaldo automático a texto plano si fallara el envío de imagen) y con una pausa de 2.5 segundos entre clientes; por correo sigue saliendo como tabla HTML. Los avisos individuales de cada compra o pago se mantienen en texto plano. Si un cliente no debe nada, no recibe nada.
 
 Por defecto se manda los **sábados a las 4:00am** (configurable con `RECORDATORIO_DIA_SEMANA` y `RECORDATORIO_HORA` en el `.env`, ver `.env.example`). El programa no depende de que la computadora esté encendida exactamente a esa hora: revisa "¿ya pasó la hora que toca y todavía no mandé el de esta semana?" apenas arranca, y de ahí en adelante cada hora. Si la compu estuvo apagada justo a las 4am por cualquier motivo, lo manda en cuanto se prenda y conecte (aunque sea días después), pero siempre es **uno solo**: si pasaron varias semanas apagada, no se mandan los recordatorios atrasados, solo el de la semana que corresponde.
 
@@ -240,6 +240,16 @@ npm install
 ```
 
 4. Volvé a vincular el dispositivo. La documentación de Baileys indica que las sesiones de la línea 6.x se pueden migrar, pero no lo garantiza, y vincular de nuevo es lo más seguro. Seguí los pasos de **"Reiniciar la sesión de WhatsApp"** más abajo.
+
+### Actualización a recordatorios semanales en imagen PNG
+
+Esta versión agrega `@napi-rs/canvas` para generar el recordatorio semanal por WhatsApp como imagen PNG (con el mismo diseño visual de la app web). Para actualizar en la PC de Windows:
+
+1. Detené el proceso: `pm2 stop notificaciones-fiado`
+2. Copiá `index.js`, `comprobanteImagen.js`, `probar-imagen.js`, `package.json` y `package-lock.json` dentro de la carpeta `notificaciones-fiado` (sin tocar `.env`, `firebase-credenciales.json` ni `auth_info/`).
+3. Instalá la nueva dependencia: `npm install`
+4. Probá que la generación de imagen funcione en tu PC: `npm run prueba-imagen` (debe crear `prueba-recordatorio.png` sin errores; luego podés borrarlo).
+5. Reiniciá y verificá logs: `pm2 restart notificaciones-fiado && pm2 logs notificaciones-fiado --lines 30 --nostream`
 
 ---
 

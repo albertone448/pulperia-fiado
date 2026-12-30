@@ -4,6 +4,7 @@ const qrcode = require('qrcode-terminal')
 const admin = require('firebase-admin')
 const pino = require('pino')
 const nodemailer = require('nodemailer')
+const { generarImagenRecordatorio } = require('./comprobanteImagen')
 
 // ---------- Firebase ----------
 
@@ -97,7 +98,7 @@ async function calcularSaldo(clienteId) {
 }
 
 // Las últimas N transacciones de un cliente, en orden cronológico (más vieja
-// primero), para el detalle del recordatorio semanal.
+// primero), incluyendo el saldo acumulado después de cada movimiento.
 async function ultimasTransacciones(clienteId, cantidad) {
   const snap = await db.ref('transacciones').orderByChild('clienteId').equalTo(clienteId).once('value')
   const lista = []
@@ -106,7 +107,13 @@ async function ultimasTransacciones(clienteId, cantidad) {
     if (t.tipo === 'cargo' || t.tipo === 'pago') lista.push(t)
   })
   lista.sort((a, b) => a.timestamp - b.timestamp)
-  return lista.slice(-cantidad)
+  let saldo = 0
+  const conSaldo = lista.map((t) => {
+    if (t.tipo === 'cargo') saldo += Number(t.monto) || 0
+    if (t.tipo === 'pago') saldo -= Number(t.monto) || 0
+    return { ...t, saldoDespues: saldo }
+  })
+  return conSaldo.slice(-cantidad)
 }
 
 // ---------- Mensajes: recibo por transacción ----------
@@ -435,6 +442,13 @@ async function revisarRecordatorioSemanal() {
   }
 }
 
+// Pausa breve entre envíos en lote los sábados para no saturar WhatsApp al subir imágenes.
+const PAUSA_RECORDATORIO_MS = 2500
+
+function esperar(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
 async function enviarRecordatorioSemanal() {
   const snap = await db.ref('clientes').once('value')
   const clientes = snap.val() || {}
@@ -453,9 +467,32 @@ async function enviarRecordatorioSemanal() {
       try {
         const numero = normalizarTelefono(cliente.telefono)
         if (numero) {
-          const texto = textoRecordatorioWhatsapp(cliente.nombre, movimientos, saldo)
-          await sock.sendMessage(numero + '@s.whatsapp.net', { text: texto })
-          console.log(`Recordatorio semanal por WhatsApp enviado a ${cliente.nombre}`)
+          const jid = numero + '@s.whatsapp.net'
+          try {
+            // La imagen muestra los movimientos más recientes primero, igual que la app web.
+            const imagen = generarImagenRecordatorio({
+              nombre: cliente.nombre,
+              telefono: cliente.telefono,
+              saldo,
+              limite: cliente.esporadico ? null : cliente.limite,
+              movimientos: [...movimientos].reverse(),
+            })
+            await sock.sendMessage(jid, {
+              image: imagen,
+              caption:
+                'Buenos días 👋 Por este medio le compartimos el resumen semanal de su cuenta en Minisúper El Puente.',
+            })
+            console.log(`Recordatorio semanal (imagen) por WhatsApp enviado a ${cliente.nombre}`)
+          } catch (errorImagen) {
+            console.error(
+              `No se pudo enviar la imagen semanal a ${cliente.nombre}, se usa respaldo en texto:`,
+              motivoError(errorImagen)
+            )
+            const texto = textoRecordatorioWhatsapp(cliente.nombre, movimientos, saldo)
+            await sock.sendMessage(jid, { text: texto })
+            console.log(`Recordatorio semanal (texto respaldo) por WhatsApp enviado a ${cliente.nombre}`)
+          }
+          await esperar(PAUSA_RECORDATORIO_MS)
         }
       } catch (error) {
         console.error(`No se pudo enviar el recordatorio por WhatsApp a ${cliente.nombre}:`, motivoError(error))
